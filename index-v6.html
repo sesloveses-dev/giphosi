@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>주소 스캐너 지도 v2.5 (카메라 크롭 정밀화)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Tesseract.js (한국어 OCR) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; background: #f3f4f6; }
+    #map { width: 100%; height: 100%; z-index: 1; }
+    .custom-marker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+      border: 2.5px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    }
+    .marker-pending { background: #2563eb; }
+    .marker-done { background: #16a34a; }
+    #roiOverlay {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 38%;
+      width: 86%;
+      height: 32%;
+      border: 2.5px solid #facc15;
+      border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    #toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.92);
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 9999;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- 상단 헤더 & 날짜 선택기 -->
+  <header class="bg-blue-600 text-white px-4 py-2.5 flex items-center justify-between shadow-md z-20 shrink-0">
+    <div class="flex items-center gap-2">
+      <span class="text-lg">📍</span>
+      <h1 class="font-bold text-base tracking-tight">주소 스캐너 지도</h1>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <input type="date" id="datePicker" class="bg-blue-700 text-white text-sm font-medium px-2.5 py-1 rounded-lg border border-blue-400 outline-none" />
+    </div>
+  </header>
+
+  <!-- 상단 고정 실시간 지도 -->
+  <section class="relative w-full shrink-0 border-b border-gray-300 bg-gray-200" style="height: 14.4vh; min-height: 90px;">
+    <div id="map"></div>
+    <div class="absolute bottom-2 left-2 z-[500] bg-white/95 backdrop-blur px-2.5 py-1 rounded-full shadow text-xs font-semibold text-gray-700 flex items-center gap-2">
+      <span id="pinCountBadge">총 0건</span>
+      <span class="text-gray-300">|</span>
+      <span class="text-blue-600" id="pendingCountBadge">대기 0</span>
+      <span class="text-green-600" id="doneCountBadge">완료 0</span>
+    </div>
+    <button type="button" onclick="fitAllMarkers()" class="absolute bottom-2 right-2 z-[500] bg-white/95 px-2.5 py-1 rounded-full shadow text-xs font-semibold text-blue-700 border border-blue-200 active:scale-95">
+      전체 보기
+    </button>
+  </section>
+
+  <!-- 하단 컨텐츠 영역 -->
+  <main class="flex-1 overflow-y-auto p-3 pb-20 space-y-3" id="mainScroll">
+
+    <!-- 탭 1: 카메라 스캔 -->
+    <div id="tabScan" class="space-y-3">
+      <div class="bg-black rounded-xl overflow-hidden relative shadow" style="height: 320px;">
+        <video id="video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+        <div id="cameraPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center text-gray-300 text-sm px-4 text-center">
+          <span class="text-3xl mb-1.5">📷</span>
+          <span>카메라 켜기 버튼을 누르거나<br/>기표지 사진을 업로드하세요.</span>
+        </div>
+        <div id="roiOverlay" class="hidden">
+          <div class="absolute -top-6 left-1/2 -translate-x-1/2 bg-yellow-400 text-gray-900 text-[11px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap shadow">
+            '받는 분' 주소를 이 네모에 맞추세요
+          </div>
+        </div>
+      </div>
+
+      <!-- 옵션 체크: 사진 업로드 시 받는 분 영역 자동 크롭 -->
+      <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-gray-200 text-xs">
+        <label class="flex items-center gap-2 font-semibold text-gray-700 cursor-pointer">
+          <input type="checkbox" id="chkAutoCropReceiver" checked class="w-4 h-4 accent-blue-600" />
+          기표지 '받는 분' 영역 우선 인식 (보낸 분 제외)
+        </label>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" id="btnStartCam" onclick="toggleCamera()" class="bg-gray-800 text-white text-xs font-semibold py-2.5 rounded-lg shadow active:scale-95">
+          카메라 켜기
+        </button>
+        <button type="button" id="btnCapture" onclick="captureAndOCR()" class="bg-blue-600 text-white text-xs font-bold py-2.5 rounded-lg shadow active:scale-95">
+          촬영 &amp; 인식
+        </button>
+        <label class="bg-white text-gray-700 border border-gray-300 text-xs font-semibold py-2.5 rounded-lg shadow text-center cursor-pointer active:scale-95 flex items-center justify-center">
+          사진 업로드
+          <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleFileUpload(event)" />
+        </label>
+      </div>
+
+      <!-- 촬영/업로드 실제 크롭 확인용 디버그 미리보기 -->
+      <div id="cropPreviewBox" class="hidden bg-white border border-gray-200 rounded-lg p-2 space-y-1.5">
+        <div class="flex items-center justify-between text-[11px] text-gray-600 font-semibold">
+          <span>OCR에 전달된 실제 크롭 영역</span>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input type="checkbox" id="chkContrast" checked class="w-3.5 h-3.5 accent-blue-600" />
+            대비 보정
+          </label>
+        </div>
+        <img id="cropPreviewImg" alt="OCR 크롭 미리보기" class="w-full max-h-28 object-contain rounded bg-gray-900" />
+      </div>
+
+      <div id="ocrProgressBox" class="hidden bg-blue-50 border border-blue-200 rounded-lg p-2.5">
+        <div class="flex justify-between text-xs font-semibold text-blue-800 mb-1">
+          <span id="ocrStatusText">한국어 OCR 엔진 준비 중...</span>
+          <span id="ocrPercentText">0%</span>
+        </div>
+        <div class="w-full bg-blue-200 rounded-full h-2 overflow-hidden">
+          <div id="ocrProgressBar" class="bg-blue-600 h-2 transition-all duration-150" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-3 shadow-sm border border-gray-200 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-gray-700">추출된 받는 분 주소 (수정 가능)</label>
+          <button type="button" onclick="runDemoOCR()" class="text-[11px] font-semibold text-blue-600 hover:underline">
+            기표지 샘플 테스트
+          </button>
+        </div>
+        <input type="text" id="addressInput" placeholder="예: 경상남도 창원시 진해구 석동 90-1 주공아파트 103동104호"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none" />
+        <input type="text" id="memoInput" placeholder="메모 (선택: 수령인, 부재 시 위치 등)"
+          class="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none" />
+
+        <div class="flex gap-2">
+          <button type="button" onclick="saveAddress()" class="flex-1 bg-blue-600 text-white text-sm font-bold py-2.5 rounded-lg shadow active:scale-95">
+            현재 날짜에 저장
+          </button>
+          <button type="button" onclick="copyText(document.getElementById('addressInput').value)" class="bg-gray-100 text-gray-700 border border-gray-300 text-xs font-semibold px-3 py-2.5 rounded-lg active:scale-95">
+            복사
+          </button>
+        </div>
+
+        <div id="rawTextWrapper" class="hidden pt-1 border-t border-gray-100">
+          <button type="button" onclick="toggleRawText()" class="text-[11px] font-semibold text-gray-500 flex items-center gap-1">
+            <span id="rawToggleIcon">▶</span> OCR 원본 텍스트 보기 (필터 전)
+          </button>
+          <pre id="rawTextBox" class="hidden mt-1.5 bg-gray-50 border border-gray-200 rounded p-2 text-[11px] text-gray-600 whitespace-pre-wrap max-h-28 overflow-y-auto"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 2: 저장된 목록 -->
+    <div id="tabList" class="hidden space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-bold text-gray-600" id="listDateTitle">목록</span>
+        <div class="flex gap-1.5">
+          <button type="button" onclick="copyAllAddresses()" class="bg-white border border-gray-300 text-gray-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-sm active:scale-95">
+            전체 복사
+          </button>
+          <button type="button" onclick="clearCurrentDate()" class="bg-red-50 border border-red-200 text-red-600 text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-sm active:scale-95">
+            폴더 비우기
+          </button>
+        </div>
+      </div>
+      <div id="addressListContainer" class="space-y-2.5"></div>
+    </div>
+  </main>
+
+  <!-- 하단 네비게이션 -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 grid grid-cols-2 h-14 z-30 shadow-lg">
+    <button type="button" id="navScan" onclick="switchTab('scan')" class="flex flex-col items-center justify-center text-blue-600 font-bold text-xs gap-0.5">
+      <span class="text-lg leading-none">📷</span>
+      <span>카메라 스캔</span>
+    </button>
+    <button type="button" id="navList" onclick="switchTab('list')" class="flex flex-col items-center justify-center text-gray-500 font-medium text-xs gap-0.5">
+      <span class="text-lg leading-none">📋</span>
+      <span id="navListLabel">저장된 목록</span>
+    </button>
+  </nav>
+
+  <div id="toast">복사됨!</div>
+  <canvas id="workCanvas" class="hidden"></canvas>
+
+  <script>
+    const STORAGE_KEY = 'addr_scanner_v2_data';
+    const DEFAULT_CENTER = [35.1497, 128.6598]; // 경남 창원시 진해구
+
+    let currentDate = getTodayString();
+    let appData = loadData();
+    let map, markersLayer;
+    let markerRefs = {};
+    let cameraStream = null;
+
+    function getTodayString() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      const today = getTodayString();
+      return {
+        [today]: [
+          {
+            id: 'sample-1',
+            address: '경상남도 창원시 진해구 충장로 123',
+            memo: '진해구 샘플 우편물 1',
+            done: false,
+            lat: 35.1499,
+            lng: 128.6595
+          },
+          {
+            id: 'sample-2',
+            address: '경상남도 창원시 진해구 진해대로 1101',
+            memo: '경비실 맡김 요청',
+            done: true,
+            lat: 35.1542,
+            lng: 128.6982
+          },
+          {
+            id: 'sample-3',
+            address: '경상남도 창원시 진해구 중원로 38',
+            memo: '등기 우편 - 본인 수령',
+            done: false,
+            lat: 35.1476,
+            lng: 128.6638
+          }
+        ]
+      };
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {}
+    }
+
+    function ensureDateFolder(dateStr) {
+      if (!appData[dateStr]) appData[dateStr] = [];
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 1800);
+    }
+
+    function copyText(text) {
+      const clean = (text || '').trim();
+      if (!clean) {
+        showToast('복사할 주소가 없습니다.');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(clean)
+          .then(() => showToast('복사됨!'))
+          .catch(() => fallbackCopy(clean));
+      } else {
+        fallbackCopy(clean);
+      }
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('복사됨!');
+      } catch (e) {
+        showToast('복사 실패');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function initMap() {
+      if (typeof L === 'undefined') return;
+      map = L.map('map', { zoomControl: true }).setView(DEFAULT_CENTER, 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap',
+        maxZoom: 19
+      }).addTo(map);
+      markersLayer = L.layerGroup().addTo(map);
+    }
+
+    function escapeHtml(str) {
+      return (str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/`/g, '&#96;');
+    }
+
+    function renderAll() {
+      ensureDateFolder(currentDate);
+      const list = appData[currentDate];
+      const pendingCount = list.filter(item => !item.done).length;
+      const doneCount = list.length - pendingCount;
+
+      document.getElementById('pinCountBadge').textContent = `총 ${list.length}건`;
+      document.getElementById('pendingCountBadge').textContent = `대기 ${pendingCount}`;
+      document.getElementById('doneCountBadge').textContent = `완료 ${doneCount}`;
+      document.getElementById('listDateTitle').textContent = `${currentDate} 저장 목록 (${list.length}건)`;
+      document.getElementById('navListLabel').textContent = `저장된 목록 (${list.length})`;
+
+      renderMarkers(list);
+      renderList(list);
+    }
+
+    function renderMarkers(list) {
+      if (!markersLayer) return;
+      markersLayer.clearLayers();
+      markerRefs = {};
+      const bounds = [];
+
+      list.forEach((item, idx) => {
+        const lat = Number(item.lat) || DEFAULT_CENTER[0];
+        const lng = Number(item.lng) || DEFAULT_CENTER[1];
+        bounds.push([lat, lng]);
+
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="custom-marker ${item.done ? 'marker-done' : 'marker-pending'}">${idx + 1}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15],
+          popupAnchor: [0, -14]
+        });
+
+        const encodedAddr = encodeURIComponent(item.address);
+        const popupEl = document.createElement('div');
+        popupEl.style.minWidth = '210px';
+        popupEl.innerHTML = `
+          <div style="font-weight:700; font-size:13px; margin-bottom:4px; color:#111827;">
+            ${idx + 1}. ${escapeHtml(item.address)}
+          </div>
+          ${item.memo ? `<div style="font-size:11px; color:#4b5563; margin-bottom:6px;">메모: ${escapeHtml(item.memo)}</div>` : ''}
+          <div style="display:flex; gap:4px; flex-wrap:wrap; margin-top:6px;">
+            <button type="button" data-copy-addr="${escapeAttr(item.address)}" style="flex:1; background:#f3f4f6; border:1px solid #d1d5db; color:#111827; padding:5px 8px; border-radius:6px; font-size:11px; font-weight:600; cursor:pointer;">주소 복사</button>
+            <a href="https://map.kakao.com/link/search/${encodedAddr}" target="_blank" rel="noopener" style="flex:1; text-align:center; background:#fee500; color:#191919; padding:5px 8px; border-radius:6px; font-size:11px; font-weight:700; text-decoration:none;">카카오맵 웹</a>
+            <a href="kakaomap://search?q=${encodedAddr}" style="width:100%; text-align:center; background:#2563eb; color:#fff; padding:5px 8px; border-radius:6px; font-size:11px; font-weight:700; text-decoration:none; margin-top:2px;">카카오맵 앱 실행</a>
+          </div>
+        `;
+        const copyBtn = popupEl.querySelector('[data-copy-addr]');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', () => copyText(item.address));
+        }
+
+        const marker = L.marker([lat, lng], { icon }).bindPopup(popupEl);
+        marker.addTo(markersLayer);
+        markerRefs[item.id] = marker;
+      });
+
+      if (bounds.length > 0 && map) {
+        map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
+      }
+    }
+
+    function fitAllMarkers() {
+      if (!map) return;
+      const list = appData[currentDate] || [];
+      const bounds = list.map(i => [i.lat || DEFAULT_CENTER[0], i.lng || DEFAULT_CENTER[1]]);
+      if (bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [35, 35], maxZoom: 16 });
+      } else {
+        map.setView(DEFAULT_CENTER, 13);
+      }
+    }
+
+    function renderList(list) {
+      const container = document.getElementById('addressListContainer');
+      container.innerHTML = '';
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-6 text-center text-sm text-gray-400 border border-dashed border-gray-300">저장된 주소가 없습니다.<br/>카메라 스캔 탭에서 주소를 추가해 보세요.</div>`;
+        return;
+      }
+
+      list.forEach((item, idx) => {
+        const encodedAddr = encodeURIComponent(item.address);
+        const card = document.createElement('div');
+        card.className = `bg-white rounded-xl p-3 shadow-sm border ${item.done ? 'border-green-200 bg-green-50/40' : 'border-gray-200'} space-y-2`;
+        card.innerHTML = `
+          <div class="flex items-start gap-2.5" data-role="focus">
+            <div class="w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-xs font-bold text-white ${item.done ? 'bg-green-600' : 'bg-blue-600'}">
+              ${idx + 1}
+            </div>
+            <div class="flex-1 min-w-0 cursor-pointer">
+              <div class="text-sm font-bold text-gray-900 break-keep ${item.done ? 'line-through text-gray-500' : ''}">${escapeHtml(item.address)}</div>
+              ${item.memo ? `<div class="text-xs text-gray-500 mt-0.5">${escapeHtml(item.memo)}</div>` : ''}
+            </div>
+            <button type="button" data-role="toggle" class="shrink-0 text-[11px] font-bold px-2 py-1 rounded-full ${item.done ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}">
+              ${item.done ? '완료' : '대기'}
+            </button>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 pt-1 border-t border-gray-100">
+            <button type="button" data-role="copy" class="bg-gray-100 text-gray-800 text-[11px] font-bold py-1.5 rounded-lg active:scale-95">
+              원터치 복사
+            </button>
+            <a href="https://map.kakao.com/link/search/${encodedAddr}" target="_blank" rel="noopener" class="bg-yellow-300 text-gray-900 text-[11px] font-bold py-1.5 rounded-lg text-center active:scale-95">
+              카카오 웹
+            </a>
+            <a href="kakaomap://search?q=${encodedAddr}" class="bg-blue-600 text-white text-[11px] font-bold py-1.5 rounded-lg text-center active:scale-95">
+              카카오 앱
+            </a>
+            <button type="button" data-role="delete" class="bg-red-50 text-red-600 text-[11px] font-semibold py-1.5 rounded-lg active:scale-95">
+              삭제
+            </button>
+          </div>
+        `;
+
+        card.querySelector('[data-role="focus"]').addEventListener('click', () => focusMarker(item.id));
+        card.querySelector('[data-role="toggle"]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleDone(item.id);
+        });
+        card.querySelector('[data-role="copy"]').addEventListener('click', () => copyText(item.address));
+        card.querySelector('[data-role="delete"]').addEventListener('click', () => deleteItem(item.id));
+
+        container.appendChild(card);
+      });
+    }
+
+    function focusMarker(id) {
+      const marker = markerRefs[id];
+      if (!marker || !map) return;
+      map.setView(marker.getLatLng(), 16, { animate: true });
+      marker.openPopup();
+    }
+
+    function toggleDone(id) {
+      const list = appData[currentDate] || [];
+      const target = list.find(i => i.id === id);
+      if (target) {
+        target.done = !target.done;
+        saveData();
+        renderAll();
+      }
+    }
+
+    function deleteItem(id) {
+      appData[currentDate] = (appData[currentDate] || []).filter(i => i.id !== id);
+      saveData();
+      renderAll();
+    }
+
+    function copyAllAddresses() {
+      const list = appData[currentDate] || [];
+      if (list.length === 0) {
+        showToast('복사할 주소가 없습니다.');
+        return;
+      }
+      const text = list.map((item, i) => `${i + 1}. ${item.address}${item.memo ? ' (' + item.memo + ')' : ''}`).join('\n');
+      copyText(text);
+    }
+
+    function clearCurrentDate() {
+      if (!confirm(`${currentDate} 폴더의 모든 주소를 삭제할까요?`)) return;
+      appData[currentDate] = [];
+      saveData();
+      renderAll();
+      showToast('폴더를 비웠습니다.');
+    }
+
+    function switchTab(tab) {
+      const scanEl = document.getElementById('tabScan');
+      const listEl = document.getElementById('tabList');
+      const navScan = document.getElementById('navScan');
+      const navList = document.getElementById('navList');
+
+      if (tab === 'scan') {
+        scanEl.classList.remove('hidden');
+        listEl.classList.add('hidden');
+        navScan.className = 'flex flex-col items-center justify-center text-blue-600 font-bold text-xs gap-0.5';
+        navList.className = 'flex flex-col items-center justify-center text-gray-500 font-medium text-xs gap-0.5';
+      } else {
+        scanEl.classList.add('hidden');
+        listEl.classList.remove('hidden');
+        navList.className = 'flex flex-col items-center justify-center text-blue-600 font-bold text-xs gap-0.5';
+        navScan.className = 'flex flex-col items-center justify-center text-gray-500 font-medium text-xs gap-0.5';
+      }
+    }
+
+    async function toggleCamera() {
+      const btn = document.getElementById('btnStartCam');
+      const video = document.getElementById('video');
+      const placeholder = document.getElementById('cameraPlaceholder');
+      const roi = document.getElementById('roiOverlay');
+
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+        video.srcObject = null;
+        placeholder.classList.remove('hidden');
+        roi.classList.add('hidden');
+        btn.textContent = '카메라 켜기';
+        return;
+      }
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+        video.srcObject = cameraStream;
+        const track = cameraStream.getVideoTracks()[0];
+        if (track && track.getCapabilities) {
+          const caps = track.getCapabilities();
+          const adv = [];
+          if (caps.focusMode && caps.focusMode.includes('continuous')) {
+            adv.push({ focusMode: 'continuous' });
+          }
+          if (adv.length && track.applyConstraints) {
+            track.applyConstraints({ advanced: adv }).catch(() => {});
+          }
+        }
+        placeholder.classList.add('hidden');
+        roi.classList.remove('hidden');
+        btn.textContent = '카메라 끄기';
+      } catch (err) {
+        alert('카메라를 열 수 없습니다. HTTPS 환경인지 확인하거나 사진 업로드 기능을 이용해 주세요.');
+      }
+    }
+
+    function preprocessCanvas(sourceCanvas) {
+      const ctx = sourceCanvas.getContext('2d');
+      const imgData = ctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+      const d = imgData.data;
+      const contrast = 1.22;
+      for (let i = 0; i < d.length; i += 4) {
+        let gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        gray = (gray - 128) * contrast + 128;
+        gray = Math.max(0, Math.min(255, gray));
+        d[i] = d[i + 1] = d[i + 2] = gray;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return sourceCanvas;
+    }
+
+    async function captureAndOCR() {
+      const video = document.getElementById('video');
+      if (!cameraStream || video.videoWidth === 0) {
+        showToast('먼저 카메라를 켜주세요.');
+        return;
+      }
+      const canvas = document.getElementById('workCanvas');
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+
+      const sx = vw * 0.07;
+      const sy = vh * 0.38;
+      const sw = vw * 0.86;
+      const sh = vh * 0.32;
+
+      canvas.width = sw;
+      canvas.height = sh;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, sw, sh);
+      preprocessCanvas(canvas);
+
+      await runTesseract(canvas);
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = document.getElementById('workCanvas');
+        const autoCrop = document.getElementById('chkAutoCropReceiver').checked;
+
+        if (autoCrop) {
+          const sx = img.width * 0.08;
+          const sy = img.height * 0.42;
+          const sw = img.width * 0.84;
+          const sh = img.height * 0.26;
+          canvas.width = sw;
+          canvas.height = sh;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+        } else {
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+        }
+
+        const useContrast = document.getElementById('chkContrast')?.checked ?? true;
+        if (useContrast) preprocessCanvas(canvas);
+        updateCropPreview(canvas);
+        await runTesseract(canvas);
+      };
+      img.src = URL.createObjectURL(file);
+    }
+
+    async function runTesseract(canvas) {
+      if (typeof Tesseract === 'undefined') {
+        showToast('OCR 라이브러리를 불러오지 못했습니다.');
+        return;
+      }
+      const box = document.getElementById('ocrProgressBox');
+      const statusText = document.getElementById('ocrStatusText');
+      const percentText = document.getElementById('ocrPercentText');
+      const bar = document.getElementById('ocrProgressBar');
+
+      box.classList.remove('hidden');
+      statusText.textContent = '한국어 OCR 인식 중...';
+      percentText.textContent = '0%';
+      bar.style.width = '0%';
+
+      try {
+        const result = await Tesseract.recognize(canvas, 'kor', {
+          logger: m => {
+            if (m.status === 'recognizing text') {
+              const p = Math.round((m.progress || 0) * 100);
+              percentText.textContent = `${p}%`;
+              bar.style.width = `${p}%`;
+            } else {
+              statusText.textContent = m.status || '처리 중...';
+            }
+          }
+        });
+        const rawText = (result.data && result.data.text) ? result.data.text : '';
+        applyAddressFilter(rawText);
+        showToast('인식 완료! 주소를 확인하세요.');
+      } catch (err) {
+        console.error(err);
+        showToast('OCR 오류가 발생했습니다.');
+      } finally {
+        setTimeout(() => box.classList.add('hidden'), 1200);
+      }
+    }
+
+    // 호수/층수에서 무조건 문자를 잘라내는 컷오프 함수
+    function trimAfterUnit(addr) {
+      if (!addr) return '';
+      // 가장 뒤에 나오는 '호' 또는 '층' (예: 103동 104호, 지하1층, 2층 등)까지 남기고 이후 문자 모두 제거
+      const unitRegex = /^(.*?\d+\s*(?:호|층))/;
+      const m = addr.match(unitRegex);
+      if (m) return m[1].trim();
+      return addr.trim();
+    }
+
+    // 우체국 기표지 전용 '받는 분' 주소 추출 로직
+    function extractKoreanAddress(raw) {
+      if (!raw) return '';
+      const lines = raw
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .map(l => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
+      const cleanNoise = (s) => s
+        .replace(/(?:0\d{1,2}|050\d)[-\s)]?\d{3,4}[-\s*]*\d{0,4}/g, ' ')
+        .replace(/\b\d{5}\b/g, ' ')
+        .replace(/등기번호[:\s]*[\d-]+/g, ' ')
+        .replace(/(보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|수량\s*:\s*\d+|신청\s*및\s*배달안내|1588-\d+)/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const sidoPattern = '(서울특별시|서울시|서울|부산광역시|부산시|부산|대구광역시|대구시|대구|인천광역시|인천시|인천|광주광역시|광주시|광주|대전광역시|대전시|대전|울산광역시|울산시|울산|세종특별자치시|세종시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|경상남도|경남|제주특별자치도|제주도|제주)';
+
+      const roadRegex = new RegExp(
+        `${sidoPattern}\\s+[가-힣0-9]+(시|군|구)(?:\\s+[가-힣0-9]+구)?\\s+[가-힣0-9]+(대로|로|길)\\s*\\d+(?:-\\d+)?(?:\\s+[가-힣A-Za-z0-9]+(?:아파트|빌라|오피스텔|타운))?(?:\\s*(?:지하|B)?\\s*\\d+\\s*(?:동|층|호))*(?:\\s*\\d+\\s*호)?`
+      );
+      const jibunRegex = new RegExp(
+        `${sidoPattern}\\s+[가-힣0-9]+(시|군|구)(?:\\s+[가-힣0-9]+구)?\\s+[가-힣0-9]+(읍|면|동|리)\\s*(?:산\\s*)?\\d+(?:-\\d+)?(?:\\s+[가-힣A-Za-z0-9]+(?:아파트|빌라|오피스텔|타운))?(?:\\s*(?:지하|B)?\\s*\\d+\\s*(?:동|층|호))*(?:\\s*\\d+\\s*호)?`
+      );
+
+      // 1순위: '받는 분' 라벨 아래 블록에서 우선 추출
+      const recvIdx = lines.findIndex(l => /받\s*는\s*분/.test(l));
+      if (recvIdx !== -1) {
+        const block = cleanNoise(lines.slice(recvIdx, recvIdx + 5).join(' '));
+        const m = block.match(roadRegex) || block.match(jibunRegex);
+        if (m) return trimAfterUnit(m[0]);
+      }
+
+      // 2순위: '보내는 분' / '보낸 분' 제외 후 가장 마지막에 등장하는 주소 후보 선택
+      const senderIdx = lines.findIndex(l => /보\s*낸\s*분|보내는\s*분/.test(l));
+      const candidateLines = senderIdx !== -1
+        ? lines.filter((_, i) => i > senderIdx + 1)
+        : lines;
+
+      const merged = cleanNoise(candidateLines.join(' '));
+      const allRoad = [...merged.matchAll(new RegExp(roadRegex.source, 'g'))];
+      if (allRoad.length > 0) return trimAfterUnit(allRoad[allRoad.length - 1][0]);
+
+      const allJibun = [...merged.matchAll(new RegExp(jibunRegex.source, 'g'))];
+      if (allJibun.length > 0) return trimAfterUnit(allJibun[allJibun.length - 1][0]);
+
+      // 3순위: 전체에서 마지막 주소 후보라도 반환
+      const fullMerged = cleanNoise(lines.join(' '));
+      const anyRoad = [...fullMerged.matchAll(new RegExp(roadRegex.source, 'g'))];
+      if (anyRoad.length > 0) return trimAfterUnit(anyRoad[anyRoad.length - 1][0]);
+
+      const anyJibun = [...fullMerged.matchAll(new RegExp(jibunRegex.source, 'g'))];
+      if (anyJibun.length > 0) return trimAfterUnit(anyJibun[anyJibun.length - 1][0]);
+
+      return trimAfterUnit(merged);
+    }
+
+    function applyAddressFilter(rawText) {
+      const filtered = extractKoreanAddress(rawText);
+      document.getElementById('addressInput').value = filtered;
+      document.getElementById('rawTextBox').textContent = rawText || '(추출된 텍스트 없음)';
+      document.getElementById('rawTextWrapper').classList.remove('hidden');
+    }
+
+    function toggleRawText() {
+      const box = document.getElementById('rawTextBox');
+      const icon = document.getElementById('rawToggleIcon');
+      const isHidden = box.classList.toggle('hidden');
+      icon.textContent = isHidden ? '▶' : '▼';
+    }
+
+    function runDemoOCR() {
+      const sampleRaw = `부4 창원M 619 진해 03 04
+보낸분
+부산광역시 북구 덕천로 157 1층 오토티엔(덕천동) 46572
+오*티엔 M: 010) 6739-0328
+받는분
+경상남도 창원시 진해구 석동
+90-1 주공아파트 103동104호 홍*동 M: 0504) 2707-****
+등기번호: 68921-0341-5979`;
+      applyAddressFilter(sampleRaw);
+      showToast('층/호수 뒤의 불필요한 문자를 잘라냈습니다!');
+    }
+
+    async function geocodeAddress(address) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address)}`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.length > 0) {
+            return { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+          }
+        }
+      } catch (e) {}
+      return {
+        lat: DEFAULT_CENTER[0] + (Math.random() - 0.5) * 0.015,
+        lng: DEFAULT_CENTER[1] + (Math.random() - 0.5) * 0.015
+      };
+    }
+
+    async function saveAddress() {
+      const addr = document.getElementById('addressInput').value.trim();
+      const memo = document.getElementById('memoInput').value.trim();
+      if (!addr) {
+        showToast('저장할 주소를 입력하거나 스캔해 주세요.');
+        return;
+      }
+
+      showToast('좌표 확인 및 저장 중...');
+      const coords = await geocodeAddress(addr);
+      ensureDateFolder(currentDate);
+      const newItem = {
+        id: 'id-' + Date.now(),
+        address: addr,
+        memo,
+        done: false,
+        lat: coords.lat,
+        lng: coords.lng
+      };
+      appData[currentDate].push(newItem);
+      saveData();
+      renderAll();
+
+      document.getElementById('addressInput').value = '';
+      document.getElementById('memoInput').value = '';
+      focusMarker(newItem.id);
+      showToast('저장되었습니다!');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const picker = document.getElementById('datePicker');
+      picker.value = currentDate;
+      picker.addEventListener('change', (e) => {
+        currentDate = e.target.value || getTodayString();
+        renderAll();
+      });
+
+      initMap();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
