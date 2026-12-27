@@ -67,7 +67,7 @@
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:15
+          12/27 11:18
         </span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
@@ -217,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:15';
+    const APP_VERSION = '12/27 11:18';
 
     function getTodayStr() {
       const d = new Date();
@@ -579,6 +579,12 @@
                     ${escapeHtml(item.address)}
                   </p>
                   ${missing ? `<span class="inline-block mt-1 text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인 · 일괄 갱신 필요</span>` : ''}
+                  ${item.rawText ? `
+                    <details class="mt-1.5" onclick="event.stopPropagation()">
+                      <summary class="text-[10px] font-bold text-slate-500 cursor-pointer">OCR 원본 보기</summary>
+                      <pre class="mt-1 p-2 rounded-lg bg-slate-100 text-[10px] text-slate-700 whitespace-pre-wrap break-all max-h-32 overflow-y-auto">${escapeHtml(item.rawText)}</pre>
+                    </details>
+                  ` : ''}
                 </div>
                 <button type="button" onclick="event.stopPropagation(); window.toggleDone('${item.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">
                   ${item.done ? '완료' : '대기'}
@@ -843,6 +849,7 @@
               state.folders[state.date].push({
                 id: String(Date.now() + i),
                 address: finalAddr,
+                rawText: rawText.trim(),
                 done: false,
                 lat: coords ? coords.lat : null,
                 lng: coords ? coords.lng : null,
