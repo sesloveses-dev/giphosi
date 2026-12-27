@@ -67,7 +67,7 @@
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:18
+          12/27 11:23
         </span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
@@ -217,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:18';
+    const APP_VERSION = '12/27 11:23';
 
     function getTodayStr() {
       const d = new Date();
@@ -267,18 +267,22 @@
         [state.date]: [
           {
             id: 'demo-1',
-            address: '경상남도 창원시 진해구 석동 90-1 주공아파트 103동104호',
+            address: '석동 90-1 주공아파트 103동104호',
             done: false,
             lat: null,
             lng: null,
-          }
-        ]
+          },
+        ],
       };
       saveData();
     }
 
     function saveData() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.folders)); } catch (e) {}
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.folders));
+      } catch (e) {
+        console.warn('저장 실패:', e);
+      }
     }
 
     function getItems() {
@@ -286,90 +290,84 @@
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function copyText(text) {
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('복사되었습니다!', 'success');
+        } catch (e) {
+          showToast('복사 실패', 'error');
+        }
+        document.body.removeChild(ta);
+      };
       if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(() => showToast('복사되었습니다!', 'success')).catch(() => fallbackCopy(text));
+        navigator.clipboard.writeText(text)
+          .then(() => showToast('복사되었습니다!', 'success'))
+          .catch(fallback);
       } else {
-        fallbackCopy(text);
+        fallback();
       }
     }
 
-    function fallbackCopy(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      showToast('복사되었습니다!', 'success');
-    }
-
     async function geocodeWithKakao(address) {
-      const headers = { Authorization: `KakaoAK ${getKakaoKey()}` };
-      const rawClean = address.trim();
-      const clean = /(창원시|진해구|경남|경상남도)/.test(rawClean)
-        ? rawClean
-        : `경상남도 창원시 진해구 ${rawClean}`;
-      const core = clean
+      const apiKey = getKakaoKey();
+      const headers = { Authorization: `KakaoAK ${apiKey}` };
+      const clean = address.trim();
+      const withRegion = /창원|진해|경남|경상남도/.test(clean) ? clean : `경상남도 창원시 진해구 ${clean}`;
+      const core = withRegion
         .replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
         .replace(/\s*(?:지하\s*)?\d+\s*층(?:\s*\d+\s*호)?/g, ' ')
         .replace(/\s*\d+\s*호/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
 
-      const isPob = /사서함/.test(clean);
-      const unitKeyword = isPob
-        ? clean
-            .replace(/사서함\s*[\d-]+(?:호)?/g, ' ')
-            .replace(/(?:공병\s*\*?\s*)?귀하/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-        : '';
-
-      const orgKeyword = (() => {
-        const m = clean.match(/([가-힣A-Za-z0-9()]+(?:사령부|보급소|부대|학교|아파트|빌라|오피스텔))/);
-        return m ? `경상남도 창원시 진해구 ${m[1]}` : '';
-      })();
-
-      const searchAddr = async (q) => {
+      const tryAddr = async (q) => {
         if (!q) return null;
-        const url = `https://dapi.kakao.com/v2/local/search/address.json?size=1&query=${encodeURIComponent(q)}`;
-        const res = await fetch(url, { headers });
+        const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?size=1&query=${encodeURIComponent(q)}`, { headers });
         if (!res.ok) return null;
         const data = await res.json();
-        const doc = data.documents && data.documents[0];
-        return doc ? { lat: parseFloat(doc.y), lng: parseFloat(doc.x) } : null;
+        if (data.documents && data.documents.length > 0) {
+          return { lat: parseFloat(data.documents[0].y), lng: parseFloat(data.documents[0].x) };
+        }
+        return null;
       };
 
-      const searchKeyword = async (q) => {
+      const tryKw = async (q) => {
         if (!q) return null;
-        const url = `https://dapi.kakao.com/v2/local/search/keyword.json?size=1&query=${encodeURIComponent(q)}`;
-        const res = await fetch(url, { headers });
+        const res = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?size=1&query=${encodeURIComponent(q)}`, { headers });
         if (!res.ok) return null;
         const data = await res.json();
-        const doc = data.documents && data.documents[0];
-        return doc ? { lat: parseFloat(doc.y), lng: parseFloat(doc.x) } : null;
+        if (data.documents && data.documents.length > 0) {
+          return { lat: parseFloat(data.documents[0].y), lng: parseFloat(data.documents[0].x) };
+        }
+        return null;
       };
 
       try {
-        return (
-          (await searchAddr(clean)) ||
-          (core !== clean ? await searchAddr(core) : null) ||
-          (unitKeyword ? await searchKeyword(unitKeyword) : null) ||
-          (orgKeyword ? await searchKeyword(orgKeyword) : null) ||
-          (core !== clean ? await searchKeyword(core) : null) ||
-          (await searchKeyword(clean))
-        );
+        return (await tryAddr(withRegion)) ||
+          (core !== withRegion ? await tryAddr(core) : null) ||
+          (await tryKw(core)) ||
+          (await tryKw(withRegion));
       } catch (e) {
-        console.warn('카카오 지오코딩 오류:', e);
+        console.warn('카카오 API 오류:', e);
         return null;
       }
     }
 
-    // 이진화 및 고정 크롭 제거: 원본 전체를 적정 크기(최대 1600px)로만 리사이즈
+    // 빨간 테두리선(우체국 기표지)을 자동 검출해 '받는 분' 칸만 크롭 후 리사이즈
     async function preprocessImageForOCR(file) {
       return new Promise((resolve) => {
         const img = new Image();
@@ -378,12 +376,113 @@
           URL.revokeObjectURL(url);
           const maxW = 1600;
           const scale = img.width > maxW ? (maxW / img.width) : 1;
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas);
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+
+          const fullCanvas = document.createElement('canvas');
+          fullCanvas.width = w;
+          fullCanvas.height = h;
+          const fctx = fullCanvas.getContext('2d', { willReadFrequently: true });
+          fctx.drawImage(img, 0, 0, w, h);
+
+          try {
+            const imgData = fctx.getImageData(0, 0, w, h).data;
+            const isRedPixel = (r, g, b) => r > 135 && r > g * 1.35 && r > b * 1.35;
+
+            // 1) 행(가로)별 빨간 픽셀 비율 계산 -> 가로 빨간선 위치 검출
+            const rowRed = new Float32Array(h);
+            for (let y = 0; y < h; y++) {
+              let cnt = 0;
+              for (let x = 0; x < w; x += 2) {
+                const idx = (y * w + x) * 4;
+                if (isRedPixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
+              }
+              rowRed[y] = cnt / (w / 2);
+            }
+
+            const hLines = [];
+            let inLine = false, startY = 0;
+            for (let y = 0; y < h; y++) {
+              if (rowRed[y] > 0.28) {
+                if (!inLine) { inLine = true; startY = y; }
+              } else if (inLine) {
+                inLine = false;
+                hLines.push(Math.round((startY + y) / 2));
+              }
+            }
+            if (inLine) hLines.push(Math.round((startY + h) / 2));
+
+            // 가까운 선 병합
+            const mergedH = [];
+            for (const y of hLines) {
+              if (!mergedH.length || y - mergedH[mergedH.length - 1] > h * 0.03) mergedH.push(y);
+              else mergedH[mergedH.length - 1] = Math.round((mergedH[mergedH.length - 1] + y) / 2);
+            }
+
+            // 2) 가로선으로 나뉜 구간 중 '받는 분' 칸 선택
+            const bands = [];
+            for (let i = 0; i < mergedH.length - 1; i++) {
+              const bh = mergedH[i + 1] - mergedH[i];
+              if (bh > h * 0.08 && bh < h * 0.45) {
+                bands.push({ y1: mergedH[i], y2: mergedH[i + 1], h: bh });
+              }
+            }
+
+            // 우체국 기표지 구조: 상단 분류코드 -> 보낸 분 -> 받는 분 -> 바코드
+            let targetBand = null;
+            if (bands.length >= 3) {
+              targetBand = bands[2];
+            } else if (bands.length === 2) {
+              targetBand = bands[1];
+            }
+
+            if (targetBand) {
+              // 3) 해당 칸 내부에서 왼쪽/오른쪽 빨간 세로선 검출
+              const colRed = new Float32Array(w);
+              const scanY1 = Math.max(0, targetBand.y1 + 4);
+              const scanY2 = Math.min(h, targetBand.y2 - 4);
+              const scanH = Math.max(1, scanY2 - scanY1);
+              for (let x = 0; x < w; x++) {
+                let cnt = 0;
+                for (let y = scanY1; y < scanY2; y += 2) {
+                  const idx = (y * w + x) * 4;
+                  if (isRedPixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
+                }
+                colRed[x] = cnt / (scanH / 2);
+              }
+
+              let leftX = Math.round(w * 0.14);
+              for (let x = Math.round(w * 0.04); x < Math.round(w * 0.28); x++) {
+                if (colRed[x] > 0.35) {
+                  leftX = x + Math.round(w * 0.015);
+                  break;
+                }
+              }
+              let rightX = Math.round(w * 0.96);
+              for (let x = w - 1; x > Math.round(w * 0.78); x--) {
+                if (colRed[x] > 0.35) {
+                  rightX = x - Math.round(w * 0.01);
+                  break;
+                }
+              }
+
+              const cropX = Math.max(0, leftX);
+              const cropY = Math.max(0, targetBand.y1 + 4);
+              const cropW = Math.max(100, Math.min(w - cropX, rightX - cropX));
+              const cropH = Math.max(80, Math.min(h - cropY, targetBand.h - 8));
+
+              const cropCanvas = document.createElement('canvas');
+              cropCanvas.width = cropW;
+              cropCanvas.height = cropH;
+              cropCanvas.getContext('2d').drawImage(fullCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+              resolve(cropCanvas);
+              return;
+            }
+          } catch (e) {
+            console.warn('빨간선 검출 실패, 전체 이미지로 폴백:', e);
+          }
+
+          resolve(fullCanvas);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
@@ -472,7 +571,6 @@
         return `사서함 ${directPob[1].trim()}`;
       }
 
-      // 시·도 시작 지점이 여러 개(위: 보낸 분, 아래: 받는 분)면 항상 마지막(아래쪽) 주소를 우선 선택
       const sidoPattern = /(?:경상남도|경남|부산광역시|부산|서울특별시|서울|대구광역시|대구|인천광역시|인천|광주광역시|광주|대전광역시|대전|울산광역시|울산|세종특별자치시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|제주특별자치도|제주)\s+[가-힣0-9]+(?:시|군|구)/g;
       const sidoMatches = [...fullClean.matchAll(sidoPattern)];
       const baseText = sidoMatches.length > 0
@@ -827,7 +925,7 @@
         let worker = null;
         try {
           worker = await Tesseract.createWorker('kor');
-          await worker.setParameters({ tessedit_pageseg_mode: '6' });
+          await worker.setParameters({ tessedit_pageseg_mode: '3' });
 
           for (let i = 0; i < files.length; i++) {
             pEl.textContent = `${i + 1} / ${files.length}장 주소 인식 중...`;
