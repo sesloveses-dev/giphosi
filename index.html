@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>주소 스캐너 · 일괄 핀보드 v13</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 기본 지도: Leaflet (OpenStreetMap) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- 카카오맵 SDK는 설정에서 선택 시 동적으로 로드 -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
   <style>
@@ -27,11 +29,14 @@
   <div class="w-full max-w-md h-[100dvh] bg-slate-50 flex flex-col overflow-hidden shadow-2xl relative">
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
-        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/27 14:30</span>
+        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/27 20:00</span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnMapSettings" type="button" class="px-2 py-1 rounded-lg bg-blue-700/80 border border-blue-300/60 text-white text-[11px] font-extrabold">
+          지도 설정
+        </button>
         <input id="datePicker" type="date" class="bg-blue-700/70 border border-blue-300/60 text-white text-xs font-bold rounded-lg px-2 py-1 outline-none [color-scheme:dark]" />
       </div>
     </header>
@@ -101,22 +106,63 @@
       </div>
     </div>
     <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
+
+    <!-- 지도 엔진 & 카카오 JS 키 설정 모달 -->
+    <div id="mapSettingsModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-slate-900">🗺️ 지도 설정</h3>
+          <button id="btnCloseMapSettings" type="button" class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-bold">×</button>
+        </div>
+        <div class="space-y-1.5 text-xs font-bold text-slate-700">
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+            <input type="radio" name="mapProvider" value="osm" />
+            <span>기본 지도 (OpenStreetMap · 키 불필요)</span>
+          </label>
+          <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 cursor-pointer">
+            <input type="radio" name="mapProvider" value="kakao" />
+            <span>카카오맵 (JavaScript 키 필요 · 도메인 제한 권장)</span>
+          </label>
+        </div>
+        <div id="kakaoKeyBox" class="space-y-1.5 hidden">
+          <label for="kakaoJsKeyInput" class="block text-[11px] font-bold text-slate-600">카카오 JavaScript 키 (브라우저 localStorage 저장)</label>
+          <input id="kakaoJsKeyInput" type="text" placeholder="JavaScript 키 입력" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono outline-none focus:border-blue-600" />
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btnClearKakaoJsKey" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">키 삭제</button>
+          <button id="btnSaveMapSettings" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">적용</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
     const STORAGE_KEY = 'pinboard_v13_data';
+    const MAP_PROVIDER_KEY = 'pinboard_v13_map_provider';
+    const KAKAO_JS_KEY_STORAGE = 'pinboard_v13_kakao_js_key';
     const GEOCODE_ENDPOINT = 'https://giphosi-api.sesloveses.workers.dev/geocode';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 14:30';
+    const APP_VERSION = '12/27 20:00';
 
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
+    function getMapProvider() {
+      try { return localStorage.getItem(MAP_PROVIDER_KEY) === 'kakao' ? 'kakao' : 'osm'; }
+      catch (e) { return 'osm'; }
+    }
+    function getKakaoJsKey() {
+      try { return (localStorage.getItem(KAKAO_JS_KEY_STORAGE) || '').trim(); }
+      catch (e) { return ''; }
+    }
 
     let state = {
       date: getTodayStr(), folders: {}, showLine: true, fullMap: false,
+      provider: getMapProvider(),
       map: null, markersLayer: null, routeLine: null, markerMap: {},
+      overlays: [], infoWindow: null,
+      myLocMarker: null, myLocCircle: null, myLocOverlay: null,
     };
 
     function showToast(msg, type = 'dark') {
@@ -133,7 +179,13 @@
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) { state.folders = JSON.parse(raw); return; }
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            state.folders = parsed;
+            return;
+          }
+        }
       } catch (e) { console.warn('저장 데이터 읽기 실패:', e); }
       state.folders = {
         [state.date]: [{ id: 'demo-1', address: '석동 90-1 주공아파트 103동104호', done: false, lat: null, lng: null }],
@@ -149,7 +201,12 @@
     function getItems() { return state.folders[state.date] || []; }
 
     function escapeHtml(str) {
-      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function copyText(text) {
@@ -166,31 +223,23 @@
       } else fallback();
     }
 
-    // 브라우저에는 카카오 REST API 키를 두지 않고 Cloudflare Worker를 통해서만 주소를 조회합니다.
     async function geocodeWithKakao(address) {
       const clean = String(address || '').trim();
       if (!clean) return null;
-
       try {
         const response = await fetch(GEOCODE_ENDPOINT, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ address: clean }),
         });
-
         const data = await response.json().catch(() => ({}));
-
         if (!response.ok) {
           console.error('Worker 주소 검색 실패:', response.status, data);
           return null;
         }
-
         const lat = Number(data?.result?.lat);
         const lng = Number(data?.result?.lng);
-
         if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
-
-        console.warn('Worker 응답에 좌표가 없습니다:', data);
         return null;
       } catch (error) {
         console.error('Worker 연결 오류:', error);
@@ -198,7 +247,141 @@
       }
     }
 
-    // 빨간/파란 기표지 테두리를 검출해 받는 분 칸을 우선 OCR합니다.
+    function loadKakaoSdk(jsKey) {
+      return new Promise((resolve, reject) => {
+        if (window.kakao && window.kakao.maps) return resolve();
+        const existing = document.getElementById('kakaoMapsSdkScript');
+        if (existing) existing.remove();
+        const script = document.createElement('script');
+        script.id = 'kakaoMapsSdkScript';
+        script.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(jsKey)}&autoload=false`;
+        script.onload = () => {
+          if (!window.kakao || !window.kakao.maps) return reject(new Error('kakao.maps missing'));
+          window.kakao.maps.load(resolve);
+        };
+        script.onerror = () => reject(new Error('SDK load failed'));
+        document.head.appendChild(script);
+      });
+    }
+
+    function destroyMap() {
+      if (state.provider === 'osm' && state.map && state.map.remove) {
+        state.map.remove();
+      } else if (state.provider === 'kakao') {
+        if (state.overlays) state.overlays.forEach((ov) => ov.setMap(null));
+        if (state.routeLine) state.routeLine.setMap(null);
+        if (state.myLocOverlay) state.myLocOverlay.setMap(null);
+        if (state.myLocCircle) state.myLocCircle.setMap(null);
+        if (state.infoWindow) state.infoWindow.close();
+      }
+      state.map = null; state.markersLayer = null; state.routeLine = null;
+      state.markerMap = {}; state.overlays = []; state.infoWindow = null;
+      state.myLocMarker = null; state.myLocCircle = null; state.myLocOverlay = null;
+      document.getElementById('map').innerHTML = '';
+    }
+
+    async function initMap() {
+      destroyMap();
+      state.provider = getMapProvider();
+
+      if (state.provider === 'kakao') {
+        const jsKey = getKakaoJsKey();
+        if (!jsKey) {
+          showToast('카카오 JavaScript 키가 없어 기본 지도로 표시합니다.', 'error');
+          state.provider = 'osm';
+        } else {
+          try {
+            await loadKakaoSdk(jsKey);
+            const container = document.getElementById('map');
+            state.map = new kakao.maps.Map(container, {
+              center: new kakao.maps.LatLng(JINHAE_CENTER[0], JINHAE_CENTER[1]),
+              level: 4,
+            });
+            state.infoWindow = new kakao.maps.InfoWindow({ removable: true });
+            renderMap(true);
+            return;
+          } catch (e) {
+            console.warn('카카오맵 로드 실패, OSM 폴백:', e);
+            showToast('카카오맵 로드 실패(키/도메인 확인). OSM으로 전환합니다.', 'error');
+            state.provider = 'osm';
+          }
+        }
+      }
+
+      if (typeof L === 'undefined') {
+        showToast('지도를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error');
+        return;
+      }
+      state.map = L.map('map', { zoomControl: true, attributionControl: true }).setView(JINHAE_CENTER, 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(state.map);
+      state.markersLayer = L.layerGroup().addTo(state.map);
+      renderMap(true);
+    }
+
+    function renderMap(fit = true) {
+      if (!state.map) return;
+      const items = getItems();
+
+      if (state.provider === 'kakao' && window.kakao && window.kakao.maps) {
+        state.overlays.forEach((ov) => ov.setMap(null));
+        state.overlays = [];
+        if (state.routeLine) { state.routeLine.setMap(null); state.routeLine = null; }
+        if (state.infoWindow) state.infoWindow.close();
+        state.markerMap = {};
+
+        const bounds = new kakao.maps.LatLngBounds();
+        const path = [];
+        items.forEach((item, idx) => {
+          if (item.lat == null || item.lng == null) return;
+          const num = idx + 1;
+          const pos = new kakao.maps.LatLng(item.lat, item.lng);
+          const el = document.createElement('div');
+          el.className = `num-pin ${item.done ? 'done' : ''}`;
+          el.style.cursor = 'pointer';
+          el.textContent = String(num);
+          el.addEventListener('click', () => {
+            state.infoWindow.setContent(`<div style="padding:6px 10px;font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${num}. ${escapeHtml(item.address)}</div>`);
+            state.infoWindow.setPosition(pos);
+            state.infoWindow.open(state.map);
+          });
+          const ov = new kakao.maps.CustomOverlay({ position: pos, content: el, yAnchor: 0.5, zIndex: 5 });
+          ov.setMap(state.map);
+          state.overlays.push(ov);
+          state.markerMap[item.id] = { pos, num };
+          path.push(pos);
+          bounds.extend(pos);
+        });
+        if (state.showLine && path.length >= 2) {
+          state.routeLine = new kakao.maps.Polyline({ path, strokeWeight: 3, strokeColor: '#2563eb', strokeOpacity: 0.85, strokeStyle: 'shortdash' });
+          state.routeLine.setMap(state.map);
+        }
+        if (fit && path.length > 0) {
+          if (path.length === 1) { state.map.setCenter(path[0]); state.map.setLevel(3); }
+          else state.map.setBounds(bounds, 36, 36, 36, 36);
+        }
+        return;
+      }
+
+      if (!state.markersLayer) return;
+      state.markersLayer.clearLayers();
+      if (state.routeLine) { state.map.removeLayer(state.routeLine); state.routeLine = null; }
+      state.markerMap = {};
+      const coords = [];
+      items.forEach((item, idx) => {
+        if (item.lat == null || item.lng == null) return;
+        const num = idx + 1;
+        const icon = L.divIcon({ className: '', html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+        const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
+        marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
+        state.markerMap[item.id] = marker; coords.push([item.lat, item.lng]);
+      });
+      if (state.showLine && coords.length >= 2) state.routeLine = L.polyline(coords, { color: '#2563eb', weight: 3, dashArray: '6,6' }).addTo(state.map);
+      if (fit && coords.length > 0) {
+        if (coords.length === 1) state.map.setView(coords[0], 16);
+        else state.map.fitBounds(coords, { padding: [30, 30], maxZoom: 16 });
+      }
+    }
+
     async function preprocessImageForOCR(file) {
       return new Promise((resolve) => {
         const img = new Image();
@@ -364,34 +547,6 @@
       if (badge) badge.textContent = APP_VERSION;
     }
 
-    function initMap() {
-      if (typeof L === 'undefined') { showToast('지도를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error'); return; }
-      state.map = L.map('map', { zoomControl: true, attributionControl: true }).setView(JINHAE_CENTER, 14);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(state.map);
-      state.markersLayer = L.layerGroup().addTo(state.map);
-    }
-
-    function renderMap(fit = true) {
-      if (!state.map || !state.markersLayer) return;
-      state.markersLayer.clearLayers();
-      if (state.routeLine) { state.map.removeLayer(state.routeLine); state.routeLine = null; }
-      state.markerMap = {};
-      const items = getItems(), coords = [];
-      items.forEach((item, idx) => {
-        if (item.lat == null || item.lng == null) return;
-        const num = idx + 1;
-        const icon = L.divIcon({ className: '', html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
-        const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
-        marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
-        state.markerMap[item.id] = marker; coords.push([item.lat, item.lng]);
-      });
-      if (state.showLine && coords.length >= 2) state.routeLine = L.polyline(coords, { color: '#2563eb', weight: 3, dashArray: '6,6' }).addTo(state.map);
-      if (fit && coords.length > 0) {
-        if (coords.length === 1) state.map.setView(coords[0], 16);
-        else state.map.fitBounds(coords, { padding: [30, 30], maxZoom: 16 });
-      }
-    }
-
     function renderAll(fit = true) {
       const items = getItems();
       const doneCount = items.filter((i) => i.done).length, pendingCount = items.length - doneCount;
@@ -482,8 +637,15 @@
     window.copyOne = (id) => { const it = getItems().find((x) => x.id === id); if (it) copyText(it.address); };
     window.focusPin = (id) => {
       const it = getItems().find((x) => x.id === id);
-      if (it && it.lat != null && state.markerMap[id]) { state.map.setView([it.lat, it.lng], 16, { animate: true }); state.markerMap[id].openPopup(); }
-      else showToast('좌표가 없습니다. [미좌표 핀 일괄 갱신]을 눌러주세요.', 'error');
+      const target = state.markerMap[id];
+      if (!it || it.lat == null || !target) return showToast('좌표가 없습니다. [미좌표 핀 일괄 갱신]을 눌러주세요.', 'error');
+      if (state.provider === 'kakao' && window.kakao && state.map) {
+        state.map.panTo(target.pos); state.map.setLevel(3);
+        state.infoWindow.setContent(`<div style="padding:6px 10px;font-size:12px;font-weight:700;color:#0f172a;white-space:nowrap;">${target.num}. ${escapeHtml(it.address)}</div>`);
+        state.infoWindow.setPosition(target.pos); state.infoWindow.open(state.map);
+      } else if (state.map) {
+        state.map.setView([it.lat, it.lng], 16, { animate: true }); target.openPopup();
+      }
     };
 
     async function refreshMissingCoords() {
@@ -512,13 +674,41 @@
         : 'py-2.5 flex flex-col items-center gap-0.5 text-xs font-bold text-slate-500';
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      renderBuildBadge(); loadData(); initMap(); renderAll(true);
+    document.addEventListener('DOMContentLoaded', async () => {
+      renderBuildBadge(); loadData(); await initMap(); renderAll(true);
       if (getItems().some((i) => i.lat == null || i.lng == null)) refreshMissingCoords();
 
       document.getElementById('datePicker').addEventListener('change', (e) => { if (!e.target.value) return; state.date = e.target.value; renderAll(true); });
       document.getElementById('navUpload').addEventListener('click', () => switchTab('upload'));
       document.getElementById('navList').addEventListener('click', () => switchTab('list'));
+
+      const mapModal = document.getElementById('mapSettingsModal');
+      const kakaoBox = document.getElementById('kakaoKeyBox');
+      const keyInput = document.getElementById('kakaoJsKeyInput');
+      const syncKeyBox = () => {
+        const selected = document.querySelector('input[name="mapProvider"]:checked')?.value;
+        kakaoBox.classList.toggle('hidden', selected !== 'kakao');
+      };
+      document.getElementById('btnMapSettings').addEventListener('click', () => {
+        const current = getMapProvider();
+        document.querySelectorAll('input[name="mapProvider"]').forEach((r) => { r.checked = r.value === current; });
+        keyInput.value = getKakaoJsKey();
+        syncKeyBox();
+        mapModal.classList.remove('hidden'); mapModal.classList.add('flex');
+      });
+      document.querySelectorAll('input[name="mapProvider"]').forEach((r) => r.addEventListener('change', syncKeyBox));
+      document.getElementById('btnCloseMapSettings').addEventListener('click', () => { mapModal.classList.add('hidden'); mapModal.classList.remove('flex'); });
+      document.getElementById('btnClearKakaoJsKey').addEventListener('click', () => { localStorage.removeItem(KAKAO_JS_KEY_STORAGE); keyInput.value = ''; showToast('키를 삭제했습니다.'); });
+      document.getElementById('btnSaveMapSettings').addEventListener('click', async () => {
+        const selected = document.querySelector('input[name="mapProvider"]:checked')?.value || 'osm';
+        const val = keyInput.value.trim();
+        if (selected === 'kakao' && !val) return showToast('카카오 JavaScript 키를 입력해 주세요.', 'error');
+        localStorage.setItem(MAP_PROVIDER_KEY, selected);
+        if (val) localStorage.setItem(KAKAO_JS_KEY_STORAGE, val);
+        mapModal.classList.add('hidden'); mapModal.classList.remove('flex');
+        await initMap();
+        showToast(selected === 'kakao' ? '카카오맵으로 전환했습니다.' : '기본 지도(OSM)로 전환했습니다.', 'success');
+      });
 
       document.getElementById('btnToggleLine').addEventListener('click', (e) => { state.showLine = !state.showLine; e.target.textContent = `동선 선: ${state.showLine ? 'ON' : 'OFF'}`; renderMap(false); });
       document.getElementById('btnFitAll').addEventListener('click', () => renderMap(true));
@@ -527,13 +717,44 @@
         const sec = document.getElementById('mapSection');
         sec.className = state.fullMap ? 'relative w-full h-[78vh] shrink-0 bg-slate-200 border-b border-slate-300' : 'relative w-full h-[36vh] min-h-[220px] shrink-0 bg-slate-200 border-b border-slate-300';
         e.target.textContent = state.fullMap ? '축소' : '전체화면';
-        setTimeout(() => state.map.invalidateSize(), 150);
+        setTimeout(() => {
+          if (!state.map) return;
+          if (state.provider === 'kakao' && state.map.relayout) state.map.relayout();
+          else if (state.map.invalidateSize) state.map.invalidateSize();
+        }, 150);
       });
       document.getElementById('btnMyLoc').addEventListener('click', () => {
         if (!navigator.geolocation) return showToast('위치 권한을 지원하지 않습니다.', 'error');
+        showToast('현재 위치를 찾는 중...');
         navigator.geolocation.getCurrentPosition(
-          (pos) => state.map.setView([pos.coords.latitude, pos.coords.longitude], 16, { animate: true }),
-          () => showToast('현재 위치를 가져올 수 없습니다.', 'error')
+          (pos) => {
+            const { latitude: lat, longitude: lng, accuracy: acc = 0 } = pos.coords;
+            if (state.provider === 'kakao' && window.kakao && state.map) {
+              const center = new kakao.maps.LatLng(lat, lng);
+              state.map.setCenter(center); state.map.setLevel(3);
+              if (state.myLocOverlay) state.myLocOverlay.setMap(null);
+              if (state.myLocCircle) state.myLocCircle.setMap(null);
+              if (acc > 0 && acc < 500) {
+                state.myLocCircle = new kakao.maps.Circle({ center, radius: acc, strokeWeight: 1, strokeColor: '#ef4444', strokeOpacity: 0.7, fillColor: '#ef4444', fillOpacity: 0.12 });
+                state.myLocCircle.setMap(state.map);
+              }
+              const dot = document.createElement('div');
+              dot.innerHTML = `<div style="width:16px;height:16px;border-radius:9999px;background:#ef4444;border:3px solid #fff;box-shadow:0 0 0 2px rgba(239,68,68,.35),0 2px 6px rgba(0,0,0,.35);"></div>`;
+              state.myLocOverlay = new kakao.maps.CustomOverlay({ position: center, content: dot, yAnchor: 0.5, zIndex: 20 });
+              state.myLocOverlay.setMap(state.map);
+              state.infoWindow.setContent('<div style="padding:5px 10px;font-size:12px;font-weight:700;color:#dc2626;white-space:nowrap;">◎ 현재 내 위치</div>');
+              state.infoWindow.setPosition(center); state.infoWindow.open(state.map);
+            } else if (state.map) {
+              state.map.setView([lat, lng], 16, { animate: true });
+              if (state.myLocMarker) state.map.removeLayer(state.myLocMarker);
+              if (state.myLocCircle) state.map.removeLayer(state.myLocCircle);
+              state.myLocMarker = L.circleMarker([lat, lng], { radius: 8, color: '#fff', weight: 2.5, fillColor: '#ef4444', fillOpacity: 1 }).addTo(state.map).bindPopup('<strong>◎ 현재 내 위치</strong>').openPopup();
+              if (acc > 0 && acc < 500) state.myLocCircle = L.circle([lat, lng], { radius: acc, color: '#ef4444', weight: 1, fillColor: '#ef4444', fillOpacity: 0.12 }).addTo(state.map);
+            }
+            showToast('내 위치로 이동했습니다.', 'success');
+          },
+          () => showToast('현재 위치를 가져올 수 없습니다.', 'error'),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
         );
       });
 
