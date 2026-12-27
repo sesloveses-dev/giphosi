@@ -69,7 +69,7 @@
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:02
+          12/27 11:04
         </span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -217,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:02';
+    const APP_VERSION = '12/27 11:04';
 
     function getTodayStr() {
       const d = new Date();
@@ -369,44 +369,6 @@
       }
     }
 
-    // OCR 전처리: 1500px 상한 + 적응형 이진화(작은 번지·반사광 인식률 강화)
-    async function preprocessImageForOCR(file) {
-      return new Promise((resolve) => {
-        const img = new Image();
-        const url = URL.createObjectURL(file);
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          const canvas = document.createElement('canvas');
-          const maxW = 1500;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const d = imgData.data;
-          const w = canvas.width;
-          const h = canvas.height;
-          const gray = new Float32Array(w * h);
-
-          for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-            gray[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          }
-
-          const integral = new Float64Array((w + 1) * (h + 1));
-          for (let y = 1; y <= h; y++) {
-            let rowSum = 0;
-            for (let x = 1; x <= w; x++) {
-              rowSum += gray[(y - 1) * w + (x - 1)];
-              integral[y * (w + 1) + x] = integral[(y - 1) * (w + 1) + x] + rowSum;
-            }
-          }
-
-          const radius = 16;
-          const bias = 12;
-          for (let y = 0; y < h; y++) {
-            const y1 = Math.max(0, y - radius);
     // 이진화 제거: 원본 이미지 그대로 전달 (고해상도일 때만 1600px로 가볍게 축소)
     async function preprocessImageForOCR(file) {
       return new Promise((resolve) => {
