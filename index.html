@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>주소 스캐너 · 일괄 핀보드 v13</title>
+  <title>주소 스캐너 · 일괄 핀보드 v15</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -208,16 +208,48 @@
       </div>
     </div>
 
+    <!-- OCR/수동 주소 확인 모달 -->
+    <div id="addressReviewModal" class="fixed inset-0 bg-slate-900/70 z-[70] hidden items-center justify-center p-3">
+      <div class="bg-white w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-4 shadow-2xl space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-sm font-extrabold text-slate-900">받는 분 주소 확인</h3>
+          <span class="text-[10px] text-slate-500">핀 저장 전 확인</span>
+        </div>
+        <p class="text-[11px] text-slate-500">세 가지 OCR 결과를 비교한 뒤, 사용할 결과를 선택하고 주소를 확인해 주세요. 자동으로 정답을 결정하지 않습니다.</p>
+        <section id="ocrComparisonSection" class="hidden border border-amber-200 bg-amber-50 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <strong class="text-xs text-amber-900">OCR 인식 결과 비교</strong>
+            <span class="text-[10px] text-amber-800">결과를 눌러 주소 입력란에 적용</span>
+          </div>
+          <div id="ocrComparisonResults" class="space-y-2"></div>
+        </section>
+        <label class="block text-xs font-bold text-slate-700">지도 검색용 주소</label>
+        <input id="reviewMapAddress" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" placeholder="예: 경남 창원시 진해구 석동 90-1" />
+        <label class="block text-xs font-bold text-slate-700">배달 상세정보 (아파트·동·호수)</label>
+        <input id="reviewDetail" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" placeholder="예: 주공아파트 103동 104호" />
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-xs font-bold text-slate-700">카카오 검색 결과</label>
+          <button id="btnSearchReviewAddress" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold">주소 위치 검색</button>
+        </div>
+        <p id="reviewSearchStatus" class="text-[11px] text-slate-500">주소를 검색한 뒤 맞는 위치를 선택하세요.</p>
+        <div id="reviewCandidates" class="space-y-1.5"></div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btnCancelReview" type="button" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">건너뛰기</button>
+          <button id="btnConfirmReview" type="button" class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">확인 후 핀 저장</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 토스트 -->
-    <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
+    <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[80] pointer-events-none"></div>
   </div>
 
   <script>
-    const STORAGE_KEY = 'pinboard_v13_data';
+    const STORAGE_KEY = 'pinboard_v13_data'; // 기존 데이터 호환 유지
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 10:32';
+    const APP_VERSION = 'v15 · OCR 3종 비교';
 
     function getTodayStr() {
       const d = new Date();
@@ -307,230 +339,252 @@
       showToast('복사되었습니다!', 'success');
     }
 
-    async function geocodeWithKakao(address) {
+    async function searchKakaoCandidates(address) {
       const headers = { Authorization: `KakaoAK ${getKakaoKey()}` };
-      const rawClean = address.trim();
-      const clean = /(창원시|진해구|경남|경상남도)/.test(rawClean)
-        ? rawClean
-        : `경상남도 창원시 진해구 ${rawClean}`;
-      const core = clean
-        .replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
+      const q = String(address || '').trim();
+      if (!q) return [];
+      const searchQuery = /(창원시|진해구|경남|경상남도)/.test(q) ? q : `경상남도 창원시 진해구 ${q}`;
+      const queries = [searchQuery];
+      const core = q.replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
         .replace(/\s*(?:지하\s*)?\d+\s*층(?:\s*\d+\s*호)?/g, ' ')
-        .replace(/\s*\d+\s*호/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      const isPob = /사서함/.test(clean);
-      const unitKeyword = isPob
-        ? clean
-            .replace(/사서함\s*[\d-]+(?:호)?/g, ' ')
-            .replace(/(?:공병\s*\*?\s*)?귀하/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-        : '';
-
-      const orgKeyword = (() => {
-        const m = clean.match(/([가-힣A-Za-z0-9()]+(?:사령부|보급소|부대|학교|아파트|빌라|오피스텔))/);
-        return m ? `경상남도 창원시 진해구 ${m[1]}` : '';
-      })();
-
-      const searchAddr = async (q) => {
-        if (!q) return null;
-        const url = `https://dapi.kakao.com/v2/local/search/address.json?size=1&query=${encodeURIComponent(q)}`;
-        const res = await fetch(url, { headers });
-        if (!res.ok) return null;
-        const data = await res.json();
-        const doc = data.documents && data.documents[0];
-        return doc ? { lat: parseFloat(doc.y), lng: parseFloat(doc.x) } : null;
-      };
-
-      const searchKeyword = async (q) => {
-        if (!q) return null;
-        const url = `https://dapi.kakao.com/v2/local/search/keyword.json?size=1&query=${encodeURIComponent(q)}`;
-        const res = await fetch(url, { headers });
-        if (!res.ok) return null;
-        const data = await res.json();
-        const doc = data.documents && data.documents[0];
-        return doc ? { lat: parseFloat(doc.y), lng: parseFloat(doc.x) } : null;
-      };
-
-      try {
-        return (
-          (await searchAddr(clean)) ||
-          (core !== clean ? await searchAddr(core) : null) ||
-          (unitKeyword ? await searchKeyword(unitKeyword) : null) ||
-          (orgKeyword ? await searchKeyword(orgKeyword) : null) ||
-          (core !== clean ? await searchKeyword(core) : null) ||
-          (await searchKeyword(clean))
-        );
-      } catch (e) {
-        console.warn('카카오 지오코딩 오류:', e);
-        return null;
+        .replace(/\s*\d+\s*호/g, ' ').replace(/\s+/g, ' ').trim();
+      if (core && core !== searchQuery) queries.push(core);
+      const results = [];
+      const seen = new Set();
+      for (const query of queries) {
+        for (const type of ['address', 'keyword']) {
+          try {
+            const endpoint = type === 'address' ? 'address.json' : 'keyword.json';
+            const url = `https://dapi.kakao.com/v2/local/search/${endpoint}?size=5&query=${encodeURIComponent(query)}`;
+            const res = await fetch(url, { headers });
+            if (!res.ok) continue;
+            const data = await res.json();
+            for (const d of (data.documents || [])) {
+              const lat = parseFloat(d.y), lng = parseFloat(d.x);
+              if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+              const key = `${lat.toFixed(6)},${lng.toFixed(6)}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              results.push({ lat, lng, name: d.place_name || d.address_name || d.road_address?.address_name || '검색 결과', address: d.address_name || d.road_address?.address_name || '', roadAddress: d.road_address?.address_name || '', category: d.category_name || '' });
+            }
+          } catch (e) { console.warn('카카오 주소 검색 오류:', e); }
+        }
       }
+      return results;
     }
 
-    // OCR 전처리: 1500px 상한 + 적응형 이진화(작은 번지·반사광 인식률 강화)
-    async function preprocessImageForOCR(file) {
-      return new Promise((resolve) => {
+    async function geocodeWithKakao(address) {
+      const results = await searchKakaoCandidates(address);
+      return results[0] || null;
+    }
+
+    // OCR 비교용 이미지 생성: 원본은 그대로 사용하고, 흑백/적응형 이진화본을 별도로 만듭니다.
+    async function createOcrVariants(file) {
+      return new Promise((resolve, reject) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
           URL.revokeObjectURL(url);
-          const canvas = document.createElement('canvas');
-          const maxW = 1500;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const d = imgData.data;
-          const w = canvas.width;
-          const h = canvas.height;
-          const gray = new Float32Array(w * h);
-
-          for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-            gray[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          }
-
-          const integral = new Float64Array((w + 1) * (h + 1));
-          for (let y = 1; y <= h; y++) {
-            let rowSum = 0;
-            for (let x = 1; x <= w; x++) {
-              rowSum += gray[(y - 1) * w + (x - 1)];
-              integral[y * (w + 1) + x] = integral[(y - 1) * (w + 1) + x] + rowSum;
+          try {
+            // 일반 흑백본은 원본 해상도를 최대 2200px까지 유지합니다.
+            const grayCanvas = document.createElement('canvas');
+            const grayScale = img.width > 2200 ? 2200 / img.width : 1;
+            grayCanvas.width = Math.max(1, Math.round(img.width * grayScale));
+            grayCanvas.height = Math.max(1, Math.round(img.height * grayScale));
+            const grayCtx = grayCanvas.getContext('2d', { willReadFrequently: true });
+            grayCtx.drawImage(img, 0, 0, grayCanvas.width, grayCanvas.height);
+            const grayData = grayCtx.getImageData(0, 0, grayCanvas.width, grayCanvas.height);
+            const gd = grayData.data;
+            for (let i = 0; i < gd.length; i += 4) {
+              const v = Math.round(0.299 * gd[i] + 0.587 * gd[i + 1] + 0.114 * gd[i + 2]);
+              gd[i] = gd[i + 1] = gd[i + 2] = v;
             }
-          }
+            grayCtx.putImageData(grayData, 0, 0);
 
-          const radius = 16;
-          const bias = 12;
-          for (let y = 0; y < h; y++) {
-            const y1 = Math.max(0, y - radius);
-            const y2 = Math.min(h - 1, y + radius);
-            for (let x = 0; x < w; x++) {
-              const x1 = Math.max(0, x - radius);
-              const x2 = Math.min(w - 1, x + radius);
-              const area = (x2 - x1 + 1) * (y2 - y1 + 1);
-              const sum =
-                integral[(y2 + 1) * (w + 1) + (x2 + 1)] -
-                integral[y1 * (w + 1) + (x2 + 1)] -
-                integral[(y2 + 1) * (w + 1) + x1] +
-                integral[y1 * (w + 1) + x1];
-              const localMean = sum / area;
-              const val = gray[y * w + x] < (localMean - bias) ? 0 : 255;
-              const idx = (y * w + x) * 4;
-              d[idx] = d[idx + 1] = d[idx + 2] = val;
+            // 기존 v14의 적응형 이진화 조건(1500px 상한, radius 16, bias 12)을 유지합니다.
+            const adaptiveCanvas = document.createElement('canvas');
+            const maxW = 1500;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            adaptiveCanvas.width = Math.max(1, Math.round(img.width * scale));
+            adaptiveCanvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = adaptiveCanvas.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, adaptiveCanvas.width, adaptiveCanvas.height);
+            const imageData = ctx.getImageData(0, 0, adaptiveCanvas.width, adaptiveCanvas.height);
+            const d = imageData.data;
+            const w = adaptiveCanvas.width;
+            const h = adaptiveCanvas.height;
+            const gray = new Float32Array(w * h);
+            for (let i = 0, px = 0; i < d.length; i += 4, px++) {
+              gray[px] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
             }
+            const integral = new Float64Array((w + 1) * (h + 1));
+            for (let y = 1; y <= h; y++) {
+              let rowSum = 0;
+              for (let x = 1; x <= w; x++) {
+                rowSum += gray[(y - 1) * w + (x - 1)];
+                integral[y * (w + 1) + x] = integral[(y - 1) * (w + 1) + x] + rowSum;
+              }
+            }
+            const radius = 16;
+            const bias = 12;
+            for (let y = 0; y < h; y++) {
+              const y1 = Math.max(0, y - radius), y2 = Math.min(h - 1, y + radius);
+              for (let x = 0; x < w; x++) {
+                const x1 = Math.max(0, x - radius), x2 = Math.min(w - 1, x + radius);
+                const area = (x2 - x1 + 1) * (y2 - y1 + 1);
+                const sum = integral[(y2 + 1) * (w + 1) + (x2 + 1)]
+                  - integral[y1 * (w + 1) + (x2 + 1)]
+                  - integral[(y2 + 1) * (w + 1) + x1]
+                  + integral[y1 * (w + 1) + x1];
+                const val = gray[y * w + x] < (sum / area - bias) ? 0 : 255;
+                const idx = (y * w + x) * 4;
+                d[idx] = d[idx + 1] = d[idx + 2] = val;
+              }
+            }
+            ctx.putImageData(imageData, 0, 0);
+            resolve({ grayCanvas, adaptiveCanvas });
+          } catch (err) {
+            reject(err);
           }
-
-          ctx.putImageData(imgData, 0, 0);
-          resolve(canvas);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
-          resolve(file);
+          reject(new Error('이미지를 불러오지 못했습니다.'));
         };
         img.src = url;
       });
     }
 
-    function extractReceiverAddress(raw) {
-      if (!raw) return '';
-
-      const cutAtAddressEnd = (text) => {
-        if (!text) return '';
-        const stopPatterns = [
-          /\b(?:T|M|TEL|HP)\s*[:：]/i,
-          /(?:0\d{1,2}|050\d)[-\s)]*\d{2,4}[-\s*]*\d{0,4}/,
-          /\*{2,}/,
-          /등기번호|운송장번호|바코드|접수국|신청\s*및\s*배달안내|1588-\d+|주문인|고객\s*주문처|계약요금/,
-          /(?:귀하|공병\s*\*?\s*귀하|수령인|받는\s*분|보내는\s*분|보낸\s*분|님)(?=\s|$)/,
-          /\b\d{5}\b/,
-          /\s*\([^)]*(?:동|호|층|귀하|연락처|임시)[^)]*\)/,
-        ];
-
-        let cutIdx = text.length;
-        for (const re of stopPatterns) {
-          const m = text.match(re);
-          if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) {
-            cutIdx = m.index;
-          }
-        }
-
-        let trimmed = text.slice(0, cutIdx).trim();
-
-        const pobEnd = trimmed.match(/^(.*?\b사서함\s*\d+(?:-\d+)*(?:\s*호)?)/);
-        if (pobEnd) {
-          return pobEnd[1].replace(/[,·/|\s]+$/g, '').trim();
-        }
-
-        trimmed = trimmed.replace(/(\b\d+(?:-\d+)?\s*(?:동|호|층))(?:\s+[가-힣]{2,4}(?:\s*\*?\s*귀하)?|\s+임시.*)?$/, '$1');
-
-        return trimmed.replace(/[,·/|\s]+$/g, '').trim();
-      };
-
-      const lines = raw
-        .replace(/\r/g, '\n')
-        .split('\n')
-        .map((l) => l.replace(/\s+/g, ' ').trim())
-        .filter(Boolean);
-
-      const cleanNoise = (s) => s
-        .replace(/(?:0\d{1,2}|050\d)[-\s)]?\d{3,4}[-\s*]*\d{0,4}/g, ' ')
-        .replace(/\b\d{5}\b/g, ' ')
-        .replace(/등기번호[:\s]*[\d-]+/g, ' ')
-        .replace(/부\s*4\s*창원\s*M?\s*619\s*진해/gi, ' ')
-        .replace(/(보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|신청\s*및\s*배달안내|1588-\d+|귀하)/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      const recvLineIdx = lines.findIndex((l) => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
-      const sendLineIdx = lines.findIndex((l) => /보\s*낸\s*분|보\s*내\s*는\s*분|발\s*신\s*인/.test(l));
-      let targetLines = lines;
-
-      if (recvLineIdx !== -1 && sendLineIdx !== -1) {
-        targetLines = sendLineIdx < recvLineIdx ? lines.slice(recvLineIdx) : lines.slice(recvLineIdx, sendLineIdx);
-      } else if (recvLineIdx !== -1) {
-        targetLines = lines.slice(recvLineIdx);
-      } else if (sendLineIdx !== -1) {
-        targetLines = sendLineIdx >= 2 ? lines.slice(0, sendLineIdx) : lines.slice(sendLineIdx + 2);
-      }
-
-      const stripRegionPrefix = (addr) => addr
-        .replace(/^(?:경상남도|경남)\s*/g, '')
-        .replace(/^창원시\s*/g, '')
-        .replace(/^진해구\s*/g, '')
-        .trim();
-
-      const fullClean = cleanNoise(targetLines.join(' '))
-        .replace(/([0-9]+)\s*[<>{}\[\]]\s*([0-9]+)/g, '$1-$2')
-        .replace(/[.·,;:、"'`~^|]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
-      const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
-      if (directPob) {
-        return `사서함 ${directPob[1].trim()}`;
-      }
-
-      const jinhaeIdx = fullClean.lastIndexOf('진해구');
-      const baseText = jinhaeIdx !== -1
-        ? fullClean.slice(jinhaeIdx + 3).trim()
-        : fullClean;
-
-      const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
-      if (hasBuilding) {
-        const bldgMatch = baseText.match(
-          /([가-힣0-9]+(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+)*?(?:아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)(?:\s*\d+\s*동)?(?:\s*\d+\s*호)?)/
-        );
-        if (bldgMatch) {
-          return bldgMatch[1].replace(/\s+/g, ' ').trim();
-        }
-      }
-
-      return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
+    function renderOcrComparisons(results) {
+      const section = document.getElementById('ocrComparisonSection');
+      const box = document.getElementById('ocrComparisonResults');
+      if (!section || !box) return;
+      box.innerHTML = '';
+      section.classList.remove('hidden');
+      results.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white border border-amber-100 rounded-lg p-2.5 space-y-2';
+        const header = document.createElement('div');
+        header.className = 'flex items-center justify-between gap-2';
+        const name = document.createElement('strong');
+        name.className = 'text-[11px] text-slate-800';
+        name.textContent = item.label;
+        const confidence = document.createElement('span');
+        confidence.className = 'text-[10px] text-slate-500 shrink-0';
+        confidence.textContent = Number.isFinite(item.confidence) ? `Tesseract 신뢰도 ${Math.round(item.confidence)}%` : '신뢰도 정보 없음';
+        header.append(name, confidence);
+        const pre = document.createElement('pre');
+        pre.className = 'text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap break-words max-h-28 overflow-y-auto bg-slate-50 rounded-md p-2';
+        pre.textContent = item.text || '(인식된 문자가 없습니다.)';
+        const apply = document.createElement('button');
+        apply.type = 'button';
+        apply.className = 'w-full py-2 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-extrabold';
+        apply.textContent = '이 결과를 주소 입력란에 적용';
+        apply.addEventListener('click', () => {
+          const parsed = extractReceiverAddress(item.text || '');
+          document.getElementById('reviewMapAddress').value = parsed.mapAddress || parsed.fullAddress || '';
+          document.getElementById('reviewDetail').value = parsed.detail || '';
+          document.getElementById('reviewSearchStatus').textContent = `${item.label} 결과를 적용했습니다. 주소를 직접 확인·수정한 뒤 저장하세요.`;
+          document.getElementById('reviewCandidates').innerHTML = '';
+          selectedReviewCandidate = null;
+        });
+        card.append(header, pre, apply);
+        box.appendChild(card);
+      });
     }
+
+    function extractReceiverAddress(raw) {
+      if (!raw) return { mapAddress: '', detail: '', fullAddress: '' };
+      const lines = raw.replace(/\r/g, '\n').split('\n')
+        .map(l => l.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const recvIdx = lines.findIndex(l => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
+      const sendIdx = lines.findIndex(l => /보\s*내\s는\s*분|보\s*낸\s*분|발\s*신\s*인/.test(l));
+      let block = lines;
+      if (recvIdx >= 0) {
+        // 수취인 표식부터 다음 발신인 표식 전까지 사용. 발신인이 위에 있으면 수취인 표식 이후를 사용.
+        block = sendIdx > recvIdx ? lines.slice(recvIdx + 1, sendIdx) : lines.slice(recvIdx + 1);
+      } else if (sendIdx >= 0) {
+        block = lines.slice(0, sendIdx);
+      }
+      const noise = /전화|연락처|등기번호|운송장번호|바코드|신청\s*및\s*배달안내|1588|주문인|계약요금|보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|수령인/;
+      const cleaned = block.filter(l => !noise.test(l) && !/(?:010|050\d|0\d{1,2})[-\s)]*\d{3,4}[-\s*]*\d{4}/.test(l) && !/^\d{5}$/.test(l))
+        .map(l => l.replace(/\b\d{5}\b/g, ' ').replace(/(?:010|050\d|0\d{1,2})[-\s)]*\d{3,4}[-\s*]*\d{0,4}/g, ' ').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      let text = cleaned.join(' ').replace(/[·,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+      // 시·도·구 정보를 보존해 다른 지역 주소도 잘못된 기본 지역으로 검색하지 않도록 합니다.
+      // 우편번호·수취인 이름 등 주소와 무관한 꼬리 제거
+      text = text.replace(/\s+(?:귀하|님|수취인|받는분).*$/g, '').trim();
+      if (!text || text.length < 5) return { mapAddress: '', detail: '', fullAddress: '' };
+
+      // 법정동 + 번지까지를 지도 검색용으로 분리하고, 건물명/동·호수는 배달 상세로 분리
+      const normalized = text.replace(/(\d+)\s*[-–]\s*(\d+)/g, '$1-$2');
+      const parcel = normalized.match(/^(.+?(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?)(?:\s+(.*))?$/);
+      let mapAddress = '', detail = '';
+      if (parcel) {
+        mapAddress = parcel[1].trim();
+        detail = (parcel[2] || '').trim();
+      } else {
+        const road = normalized.match(/^(.+?(?:로|길)\s*\d+(?:-\d+)?)(?:\s+(.*))?$/);
+        if (road) { mapAddress = road[1].trim(); detail = (road[2] || '').trim(); }
+        else { mapAddress = normalized; detail = ''; }
+      }
+      // 지역 접두사는 OCR이 잘라낸 경우에도 카카오 검색에서 쓸 수 있게 별도 처리 시 보완
+      const fullAddress = [mapAddress, detail].filter(Boolean).join(' ').trim();
+      return { mapAddress, detail, fullAddress };
+    }
+
+    function splitManualAddress(raw) {
+      const m = String(raw).match(/^(.+?(?:동|읍|면|리)\s*\d+(?:-\d+)?)(?:\s+(.*))?$/);
+      return m ? { mapAddress: m[1].trim(), detail: (m[2] || '').trim(), fullAddress: raw } : { mapAddress: raw, detail: '', fullAddress: raw };
+    }
+
+    let reviewResolver = null;
+    let selectedReviewCandidate = null;
+    async function reviewAddress(parsed, sourceLabel = '') {
+      const modal = document.getElementById('addressReviewModal');
+      const mapInput = document.getElementById('reviewMapAddress');
+      const detailInput = document.getElementById('reviewDetail');
+      const status = document.getElementById('reviewSearchStatus');
+      const candidates = document.getElementById('reviewCandidates');
+      const initial = parsed || { mapAddress: '', detail: '', fullAddress: '' };
+      mapInput.value = initial.mapAddress || initial.fullAddress || '';
+      detailInput.value = initial.detail || '';
+      status.textContent = sourceLabel ? `${sourceLabel} · 주소를 확인하고 저장하세요.` : '주소를 검색한 뒤 맞는 위치를 선택하세요.';
+      candidates.innerHTML = '';
+      const ocrSection = document.getElementById('ocrComparisonSection');
+      const ocrResults = document.getElementById('ocrComparisonResults');
+      if (ocrSection) ocrSection.classList.add('hidden');
+      if (ocrResults) ocrResults.innerHTML = '';
+      selectedReviewCandidate = null;
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      return new Promise(resolve => { reviewResolver = resolve; });
+    }
+
+    function closeReview(result) {
+      const modal = document.getElementById('addressReviewModal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+      if (reviewResolver) { reviewResolver(result); reviewResolver = null; }
+    }
+
+    function saveReviewedItem(result) {
+      if (!state.folders[state.date]) state.folders[state.date] = [];
+      const full = [result.mapAddress, result.detail].filter(Boolean).join(' ').trim();
+      state.folders[state.date].push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        address: full, mapAddress: result.mapAddress, detail: result.detail, done: false,
+        lat: result.coords ? result.coords.lat : null, lng: result.coords ? result.coords.lng : null });
+      saveData();
+    }
+
+    window.editOne = async (id) => {
+      const item = getItems().find(x => x.id === id); if (!item) return;
+      const parsed = { mapAddress: item.mapAddress || item.address || '', detail: item.detail || '', fullAddress: item.address || '' };
+      const result = await reviewAddress(parsed, '저장된 주소 수정');
+      if (!result) return;
+      item.mapAddress = result.mapAddress; item.detail = result.detail;
+      item.address = [result.mapAddress, result.detail].filter(Boolean).join(' ').trim();
+      item.lat = result.coords ? result.coords.lat : null; item.lng = result.coords ? result.coords.lng : null;
+      saveData(); renderAll(false); showToast('주소를 수정했습니다.', 'success');
+    };
 
     function renderBuildBadge() {
       const badge = document.getElementById('buildTimeBadge');
@@ -562,6 +616,7 @@
       items.forEach((item, idx) => {
         if (item.lat == null || item.lng == null) return;
         const num = idx + 1;
+        const fullAddress = item.address || [item.mapAddress, item.detail].filter(Boolean).join(' ');
         const icon = L.divIcon({
           className: '',
           html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`,
@@ -569,7 +624,7 @@
           iconAnchor: [15, 15],
         });
         const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
-        marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
+        marker.bindPopup(`<strong>${num}. ${escapeHtml(fullAddress)}</strong>`);
         state.markerMap[item.id] = marker;
         coords.push([item.lat, item.lng]);
       });
@@ -602,7 +657,9 @@
       } else {
         container.innerHTML = items.map((item, idx) => {
           const num = idx + 1;
-          const enc = encodeURIComponent(item.address);
+          const fullAddress = item.address || [item.mapAddress, item.detail].filter(Boolean).join(" ");
+          const searchAddress = item.mapAddress || fullAddress;
+          const enc = encodeURIComponent(searchAddress);
           const webUrl = `https://map.kakao.com/link/search/${enc}`;
           const appUrl = `kakaomap://search?q=${enc}`;
           const missing = item.lat == null || item.lng == null;
@@ -616,7 +673,7 @@
                 </span>
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-extrabold leading-snug ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">
-                    ${escapeHtml(item.address)}
+                    ${escapeHtml(fullAddress)}
                   </p>
                   ${missing ? `<span class="inline-block mt-1 text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인 · 일괄 갱신 필요</span>` : ''}
                 </div>
@@ -624,10 +681,11 @@
                   ${item.done ? '완료' : '대기'}
                 </button>
               </div>
-              <div class="grid grid-cols-4 gap-1.5">
+              <div class="grid grid-cols-5 gap-1.5">
                 <button type="button" onclick="window.copyOne('${item.id}')" class="py-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-extrabold">원터치 복사</button>
                 <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-2 rounded-xl bg-[#FEE500] text-[#191919] text-[11px] font-extrabold text-center">카카오 웹</a>
                 <a href="${appUrl}" class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold text-center">카카오 앱</a>
+                <button type="button" onclick="window.editOne('${item.id}')" class="py-2 rounded-xl bg-indigo-50 text-indigo-700 text-[11px] font-extrabold">수정</button>
                 <button type="button" onclick="window.deleteOne('${item.id}')" class="py-2 rounded-xl bg-red-50 text-red-600 text-[11px] font-extrabold">삭제</button>
               </div>
             </div>
@@ -731,7 +789,7 @@
     };
     window.copyOne = (id) => {
       const it = getItems().find((x) => x.id === id);
-      if (it) copyText(it.address);
+      if (it) copyText(it.address || [it.mapAddress, it.detail].filter(Boolean).join(" "));
     };
     window.focusPin = (id) => {
       const it = getItems().find((x) => x.id === id);
@@ -753,7 +811,8 @@
       showToast(`카카오 API로 ${targets.length}건 좌표 갱신 중...`);
       let ok = 0;
       for (const item of targets) {
-        const coords = await geocodeWithKakao(item.address);
+        const candidates = await searchKakaoCandidates(item.mapAddress || item.address);
+        const coords = candidates.length === 1 ? candidates[0] : null;
         if (coords) {
           item.lat = coords.lat;
           item.lng = coords.lng;
@@ -783,9 +842,6 @@
       initMap();
       renderAll(true);
 
-      if (getItems().some((i) => i.lat == null)) {
-        refreshMissingCoords();
-      }
 
       document.getElementById('datePicker').addEventListener('change', (e) => {
         if (!e.target.value) return;
@@ -819,31 +875,56 @@
         );
       });
 
+      document.getElementById('btnSearchReviewAddress').addEventListener('click', async () => {
+        const q = document.getElementById('reviewMapAddress').value.trim();
+        const status = document.getElementById('reviewSearchStatus');
+        const box = document.getElementById('reviewCandidates');
+        if (!q) return showToast('지도 검색용 주소를 입력해 주세요.', 'error');
+        status.textContent = '카카오 지도에서 검색 중...'; box.innerHTML = ''; selectedReviewCandidate = null;
+        const found = await searchKakaoCandidates(q);
+        if (!found.length) { status.textContent = '검색 결과가 없습니다. 주소를 수정해 다시 검색해 주세요.'; return; }
+        status.textContent = `${found.length}개 결과 중 정확한 위치를 선택하세요.`;
+        found.slice(0, 8).forEach((c, idx) => {
+          const label = [c.name, c.roadAddress || c.address, c.category].filter(Boolean).join(' · ');
+          const btn = document.createElement('button'); btn.type = 'button';
+          btn.className = 'w-full text-left border border-slate-200 rounded-xl p-2.5 text-xs hover:bg-blue-50';
+          btn.innerHTML = `<span class="font-extrabold">${idx + 1}. ${escapeHtml(c.name)}</span><span class="block text-slate-500 mt-1">${escapeHtml(c.roadAddress || c.address || '주소 정보 없음')}</span>`;
+          btn.addEventListener('click', () => {
+            selectedReviewCandidate = c;
+            box.querySelectorAll('button').forEach(b => b.classList.remove('border-blue-500','bg-blue-50'));
+            btn.classList.add('border-blue-500','bg-blue-50');
+            status.textContent = '선택한 위치가 저장될 예정입니다.';
+          });
+          box.appendChild(btn);
+        });
+        if (found.length === 1) { selectedReviewCandidate = found[0]; box.firstChild?.classList.add('border-blue-500','bg-blue-50'); }
+      });
+      document.getElementById('btnConfirmReview').addEventListener('click', () => {
+        const mapAddress = document.getElementById('reviewMapAddress').value.trim();
+        const detail = document.getElementById('reviewDetail').value.trim();
+        if (!mapAddress) return showToast('지도 검색용 주소를 입력해 주세요.', 'error');
+        closeReview({ mapAddress, detail, coords: selectedReviewCandidate ? { lat: selectedReviewCandidate.lat, lng: selectedReviewCandidate.lng } : null });
+      });
+      document.getElementById('btnCancelReview').addEventListener('click', () => closeReview(null));
+
       document.getElementById('btnRegeocodeAll').addEventListener('click', refreshMissingCoords);
       document.getElementById('btnCopyAll').addEventListener('click', () => {
         const items = getItems();
         if (!items.length) return showToast('복사할 주소가 없습니다.', 'error');
-        copyText(items.map((it, i) => `${i + 1}. ${it.address}`).join('\n'));
+        copyText(items.map((it, i) => `${i + 1}. ${it.address || [it.mapAddress, it.detail].filter(Boolean).join(" ")}`).join('\n'));
       });
 
       document.getElementById('btnAddManual').addEventListener('click', async () => {
         const input = document.getElementById('manualAddrInput');
-        const addr = input.value.trim();
-        if (!addr) return showToast('주소를 입력해 주세요.', 'error');
-        const coords = await geocodeWithKakao(addr);
-        if (!state.folders[state.date]) state.folders[state.date] = [];
-        state.folders[state.date].push({
-          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-          address: addr,
-          done: false,
-          lat: coords ? coords.lat : null,
-          lng: coords ? coords.lng : null,
-        });
-        saveData();
+        const parsed = extractReceiverAddress(input.value.trim());
+        const raw = input.value.trim();
+        if (!raw) return showToast('주소를 입력해 주세요.', 'error');
+        const initial = parsed.mapAddress ? parsed : splitManualAddress(raw);
+        const result = await reviewAddress(initial, '직접 입력 주소');
+        if (!result) return;
+        saveReviewedItem(result);
         input.value = '';
-        switchTab('list');
-        renderAll(true);
-        showToast(coords ? '정확한 위치에 핀이 추가되었습니다!' : '추가됨 (좌표 미확인)', coords ? 'success' : 'error');
+        switchTab('list'); renderAll(true);
       });
 
       document.getElementById('batchFileInput').addEventListener('change', async (e) => {
@@ -857,31 +938,34 @@
         const pEl = document.getElementById('ocrProgressText');
         if (!state.folders[state.date]) state.folders[state.date] = [];
         for (let i = 0; i < files.length; i++) {
-          pEl.textContent = `${i + 1} / ${files.length}장 적응형 이진화 및 인식 중...`;
+          pEl.textContent = `${i + 1} / ${files.length}장 · 원본/흑백/이진화 3종 OCR 비교 중...`;
           try {
-            const processed = await preprocessImageForOCR(files[i]);
-            const res = await Tesseract.recognize(processed, 'kor', {
-              tessedit_pageseg_mode: '6',
-            });
-            const rawText = res.data.text || '';
-            let extracted = extractReceiverAddress(rawText);
+            const variants = await createOcrVariants(files[i]);
+            const ocrOptions = { tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' };
+            const comparisons = [];
+            const runOne = async (label, source) => {
+              try {
+                const result = await Tesseract.recognize(source, 'kor', ocrOptions);
+                comparisons.push({ label, text: result.data?.text || '', confidence: result.data?.confidence });
+              } catch (ocrErr) {
+                comparisons.push({ label, text: `[인식 실패] ${ocrErr?.message || ocrErr}`, confidence: null });
+              }
+            };
+            await runOne('① 원본 이미지', files[i]);
+            pEl.textContent = `${i + 1} / ${files.length}장 · 흑백 이미지 인식 중...`;
+            await runOne('② 그레이스케일(흑백)', variants.grayCanvas);
+            pEl.textContent = `${i + 1} / ${files.length}장 · 적응형 이진화 인식 중...`;
+            await runOne('③ 적응형 이진화(v14 방식)', variants.adaptiveCanvas);
 
-            if (!extracted || extracted.length < 8) {
-              const fallbackRes = await Tesseract.recognize(files[i], 'kor');
-              const fallbackExtracted = extractReceiverAddress(fallbackRes.data.text || '');
-              if (fallbackExtracted.length > extracted.length) extracted = fallbackExtracted;
-            }
-
-            const finalAddr = extracted || `[확인필요] ${files[i].name}`;
-            const isPobOnly = /사서함/.test(finalAddr);
-            const coords = (extracted && !isPobOnly) ? await geocodeWithKakao(extracted) : null;
-            state.folders[state.date].push({
-              id: String(Date.now() + i),
-              address: finalAddr,
-              done: false,
-              lat: coords ? coords.lat : null,
-              lng: coords ? coords.lng : null,
-            });
+            // 초기 주소는 참고용으로만 제안합니다. OCR 결과를 자동 정답으로 저장하지 않습니다.
+            const usable = comparisons.filter(x => x.text && !x.text.startsWith('[인식 실패]'));
+            const initialResult = usable.reduce((best, cur) => cur.text.length > best.text.length ? cur : best, usable[0] || { text: '' });
+            let extracted = extractReceiverAddress(initialResult.text || '');
+            if (!extracted.fullAddress) extracted = { mapAddress: '', detail: '', fullAddress: '' };
+            const reviewPromise = reviewAddress(extracted, `${i + 1}/${files.length}장 · ${files[i].name}`);
+            renderOcrComparisons(comparisons);
+            const reviewed = await reviewPromise;
+            if (reviewed) saveReviewedItem(reviewed);
           } catch (err) {
             state.folders[state.date].push({
               id: String(Date.now() + i),
