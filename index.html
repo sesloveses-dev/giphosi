@@ -68,6 +68,9 @@
       <div class="flex items-center gap-1.5 min-w-0">
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
+        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
+          12/27 10:26
+        </span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button id="btnApiSettings" type="button" class="px-2 py-1 rounded-lg bg-amber-300 text-slate-900 text-[11px] font-extrabold">
@@ -214,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-
+    const APP_VERSION = 'v13.1 · 12/27';
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -561,6 +564,12 @@
       return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
     }
 
+    // 업데이트 버전/빌드 표시를 한눈에 확인하기 위한 헬퍼
+    function renderBuildBadge() {
+      const badge = document.getElementById('buildBadge');
+      if (badge) badge.textContent = APP_VERSION;
+    }
+
     function initMap() {
       if (typeof L === 'undefined') {
         showToast('지도를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error');
@@ -806,6 +815,7 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      renderBuildBadge();
       loadData();
       initMap();
       renderAll(true);
