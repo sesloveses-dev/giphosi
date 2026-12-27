@@ -10,193 +10,86 @@
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
   <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      font-family: 'Noto Sans KR', sans-serif;
-      background: #e5e7eb;
-      -webkit-tap-highlight-color: transparent;
-    }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: 'Noto Sans KR', sans-serif; background: #e5e7eb; -webkit-tap-highlight-color: transparent; }
     .leaflet-container { z-index: 10; font-family: 'Noto Sans KR', sans-serif; }
-    .num-pin {
-      width: 30px;
-      height: 30px;
-      border-radius: 9999px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 800;
-      font-size: 13px;
-      color: #fff;
-      background: #2563eb;
-      border: 2.5px solid #fff;
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
-    }
+    .num-pin { width: 30px; height: 30px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; color: #fff; background: #2563eb; border: 2.5px solid #fff; box-shadow: 0 3px 8px rgba(0,0,0,.3); }
     .num-pin.done { background: #10b981; }
     .num-pin.missing { background: #ef4444; }
-    .drag-handle {
-      touch-action: none;
-      cursor: grab;
-      user-select: none;
-    }
+    .drag-handle { touch-action: none; cursor: grab; user-select: none; }
     .drag-handle:active { cursor: grabbing; }
-    .item-card.dragging {
-      opacity: 0.65;
-      transform: scale(1.02);
-      border-color: #2563eb;
-      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.22);
-      z-index: 20;
-    }
-    .item-card.drag-over {
-      border-top: 3px solid #2563eb;
-    }
-    @keyframes toastFade {
-      0% { opacity: 0; transform: translate(-50%, 10px); }
-      15% { opacity: 1; transform: translate(-50%, 0); }
-      85% { opacity: 1; transform: translate(-50%, 0); }
-      100% { opacity: 0; transform: translate(-50%, -6px); }
-    }
+    .item-card.dragging { opacity: .65; transform: scale(1.02); border-color: #2563eb; box-shadow: 0 10px 25px rgba(37,99,235,.22); z-index: 20; }
+    .item-card.drag-over { border-top: 3px solid #2563eb; }
+    @keyframes toastFade { 0% { opacity: 0; transform: translate(-50%,10px); } 15% { opacity: 1; transform: translate(-50%,0); } 85% { opacity: 1; transform: translate(-50%,0); } 100% { opacity: 0; transform: translate(-50%,-6px); } }
     .toast-anim { animation: toastFade 2.2s ease forwards; }
   </style>
 </head>
 <body class="flex justify-center">
   <div class="w-full max-w-md h-[100dvh] bg-slate-50 flex flex-col overflow-hidden shadow-2xl relative">
-
-    <!-- 상단 헤더 -->
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
-        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:38
-        </span>
+        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/27 14:30</span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btnApiSettings" type="button" class="px-2 py-1 rounded-lg bg-amber-300 text-slate-900 text-[11px] font-extrabold">
-          API
-        </button>
         <input id="datePicker" type="date" class="bg-blue-700/70 border border-blue-300/60 text-white text-xs font-bold rounded-lg px-2 py-1 outline-none [color-scheme:dark]" />
       </div>
     </header>
 
-    <!-- 지도 영역 -->
     <section id="mapSection" class="relative w-full h-[36vh] min-h-[220px] shrink-0 bg-slate-200 border-b border-slate-300">
       <div id="map" class="w-full h-full"></div>
-
-      <!-- 우상단 컨트롤 -->
       <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
-        <button id="btnMyLoc" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow text-[11px] font-extrabold text-red-600 border border-slate-200">
-          ◎ 내 위치
-        </button>
-        <button id="btnFullMap" type="button" class="px-2.5 py-1 rounded-full bg-slate-900 text-white shadow text-[11px] font-extrabold">
-          전체화면
-        </button>
+        <button id="btnMyLoc" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow text-[11px] font-extrabold text-red-600 border border-slate-200">◎ 내 위치</button>
+        <button id="btnFullMap" type="button" class="px-2.5 py-1 rounded-full bg-slate-900 text-white shadow text-[11px] font-extrabold">전체화면</button>
       </div>
-
-      <!-- 좌하단 요약 배지 -->
       <div class="absolute bottom-2.5 left-2.5 z-20 bg-white/95 px-2.5 py-1 rounded-full shadow border border-slate-200 text-[11px] font-extrabold flex items-center gap-1.5">
-        <span id="statTotal" class="text-slate-800">총 0건</span>
-        <span class="text-slate-300">|</span>
-        <span id="statPending" class="text-blue-600">대기 0</span>
-        <span id="statDone" class="text-emerald-600">완료 0</span>
+        <span id="statTotal" class="text-slate-800">총 0건</span><span class="text-slate-300">|</span>
+        <span id="statPending" class="text-blue-600">대기 0</span><span id="statDone" class="text-emerald-600">완료 0</span>
       </div>
-
-      <!-- 우하단 동선 / 전체보기 -->
       <div class="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5">
-        <button id="btnToggleLine" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow border border-slate-200 text-[11px] font-extrabold text-slate-700">
-          동선 선: ON
-        </button>
-        <button id="btnFitAll" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow border border-slate-200 text-[11px] font-extrabold text-blue-700">
-          전체 보기
-        </button>
+        <button id="btnToggleLine" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow border border-slate-200 text-[11px] font-extrabold text-slate-700">동선 선: ON</button>
+        <button id="btnFitAll" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow border border-slate-200 text-[11px] font-extrabold text-blue-700">전체 보기</button>
       </div>
     </section>
 
-    <!-- 메인 콘텐츠 -->
     <main class="flex-1 overflow-y-auto p-3.5 space-y-3 pb-20">
-      <!-- [탭 1] 저장된 목록 -->
       <div id="tabListPanel" class="space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <h2 id="listHeading" class="text-sm font-extrabold text-slate-800">저장 목록 (0건)</h2>
           <div class="flex items-center gap-1.5">
-            <button id="btnCopyAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">
-              전체 복사
-            </button>
-            <button id="btnClearFolder" type="button" class="px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-600">
-              폴더 비우기
-            </button>
+            <button id="btnCopyAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">전체 복사</button>
+            <button id="btnClearFolder" type="button" class="px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-600">폴더 비우기</button>
           </div>
         </div>
-
         <div class="flex items-center gap-1.5 flex-wrap">
-          <button id="btnRegeocodeAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-extrabold text-blue-700">
-            미좌표 핀 일괄 갱신
-          </button>
-          <button id="btnExportJson" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700">
-            JSON 백업
-          </button>
-          <label for="importJsonInput" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
-            JSON 복원
-          </label>
+          <button id="btnRegeocodeAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-extrabold text-blue-700">미좌표 핀 일괄 갱신</button>
+          <button id="btnExportJson" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700">JSON 백업</button>
+          <label for="importJsonInput" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">JSON 복원</label>
           <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
         </div>
-
         <div id="itemsContainer" class="space-y-2.5"></div>
       </div>
 
-      <!-- [탭 2] 일괄 업로드 / 직접 추가 -->
       <div id="tabUploadPanel" class="hidden space-y-3">
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
           <h2 class="text-sm font-extrabold text-slate-900">직접 주소 추가</h2>
           <input id="manualAddrInput" type="text" placeholder="예: 경상남도 창원시 진해구 석동 90-1 주공아파트 103동104호" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-blue-600" />
-          <button id="btnAddManual" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
-            카카오 API로 좌표 찾고 추가
-          </button>
+          <button id="btnAddManual" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">좌표 찾고 추가</button>
         </div>
-
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
           <h2 class="text-sm font-extrabold text-slate-900">사진 일괄 업로드 (OCR)</h2>
-          <label for="batchFileInput" class="block w-full py-6 border-2 border-dashed border-blue-300 bg-blue-50/40 rounded-xl text-center text-xs font-extrabold text-blue-700 cursor-pointer">
-            📁 여러 장의 송장 사진 선택
-          </label>
+          <label for="batchFileInput" class="block w-full py-6 border-2 border-dashed border-blue-300 bg-blue-50/40 rounded-xl text-center text-xs font-extrabold text-blue-700 cursor-pointer">📁 여러 장의 송장 사진 선택</label>
           <input id="batchFileInput" type="file" accept="image/*" multiple class="hidden" />
           <p id="ocrProgressText" class="text-[11px] text-slate-500 text-center font-semibold"></p>
         </div>
       </div>
     </main>
 
-    <!-- 하단 탭 네비게이션 -->
     <nav class="bg-white border-t border-slate-200 grid grid-cols-2 shrink-0 z-30">
-      <button id="navUpload" type="button" class="py-2.5 flex flex-col items-center gap-0.5 text-xs font-bold text-slate-500">
-        <span class="text-lg">📁</span>
-        <span>일괄 업로드</span>
-      </button>
-      <button id="navList" type="button" class="py-2.5 flex flex-col items-center gap-0.5 text-xs font-extrabold text-blue-600 border-t-2 border-blue-600">
-        <span class="text-lg">📋</span>
-        <span id="navListLabel">저장된 목록 (0)</span>
-      </button>
+      <button id="navUpload" type="button" class="py-2.5 flex flex-col items-center gap-0.5 text-xs font-bold text-slate-500"><span class="text-lg">📁</span><span>일괄 업로드</span></button>
+      <button id="navList" type="button" class="py-2.5 flex flex-col items-center gap-0.5 text-xs font-extrabold text-blue-600 border-t-2 border-blue-600"><span class="text-lg">📋</span><span id="navListLabel">저장된 목록 (0)</span></button>
     </nav>
 
-    <!-- 카카오 API 키 설정 모달 -->
-    <div id="apiModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
-      <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-3">
-        <div class="flex items-center justify-between">
-          <h3 class="text-sm font-extrabold text-slate-900">🔑 카카오 로컬 REST API 키</h3>
-          <button id="btnCloseApiModal" type="button" class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-bold">×</button>
-        </div>
-        <p class="text-[11px] text-slate-500 leading-relaxed">
-          발급받은 <strong>REST API 키</strong>는 현재 브라우저(<code>localStorage</code>)에만 저장됩니다.
-        </p>
-        <input id="apiKeyInput" type="text" placeholder="REST API 키 입력" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold outline-none focus:border-blue-600" />
-        <div class="grid grid-cols-2 gap-2">
-          <button id="btnResetApiKey" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">기본값 복원</button>
-          <button id="btnSaveApiKey" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">저장</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 폴더 비우기 확인 모달 -->
     <div id="clearModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
       <div class="bg-white w-full max-w-xs rounded-2xl p-5 shadow-2xl text-center space-y-3">
         <h3 class="text-sm font-extrabold text-slate-900">폴더를 비울까요?</h3>
@@ -207,41 +100,23 @@
         </div>
       </div>
     </div>
-
-    <!-- 토스트 -->
     <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
   </div>
 
   <script>
     const STORAGE_KEY = 'pinboard_v13_data';
-    const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
-    const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
+    const GEOCODE_ENDPOINT = 'https://giphosi-api.sesloveses.workers.dev/geocode';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:38';
+    const APP_VERSION = '12/27 14:30';
 
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
-    function getKakaoKey() {
-      try {
-        const saved = localStorage.getItem(KAKAO_KEY_STORAGE);
-        return (saved && saved.trim()) ? saved.trim() : DEFAULT_KAKAO_KEY;
-      } catch (e) {
-        return DEFAULT_KAKAO_KEY;
-      }
-    }
-
     let state = {
-      date: getTodayStr(),
-      folders: {},
-      showLine: true,
-      fullMap: false,
-      map: null,
-      markersLayer: null,
-      routeLine: null,
-      markerMap: {},
+      date: getTodayStr(), folders: {}, showLine: true, fullMap: false,
+      map: null, markersLayer: null, routeLine: null, markerMap: {},
     };
 
     function showToast(msg, type = 'dark') {
@@ -258,115 +133,72 @@
     function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          state.folders = JSON.parse(raw);
-          return;
-        }
-      } catch (e) {}
+        if (raw) { state.folders = JSON.parse(raw); return; }
+      } catch (e) { console.warn('저장 데이터 읽기 실패:', e); }
       state.folders = {
-        [state.date]: [
-          {
-            id: 'demo-1',
-            address: '석동 90-1 주공아파트 103동104호',
-            done: false,
-            lat: null,
-            lng: null,
-          },
-        ],
+        [state.date]: [{ id: 'demo-1', address: '석동 90-1 주공아파트 103동104호', done: false, lat: null, lng: null }],
       };
       saveData();
     }
 
     function saveData() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.folders));
-      } catch (e) {
-        console.warn('저장 실패:', e);
-      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.folders)); }
+      catch (e) { console.warn('저장 실패:', e); showToast('저장 공간이 부족합니다.', 'error'); }
     }
 
-    function getItems() {
-      return state.folders[state.date] || [];
-    }
+    function getItems() { return state.folders[state.date] || []; }
 
     function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function copyText(text) {
       const fallback = () => {
         const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.left = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        try {
-          document.execCommand('copy');
-          showToast('복사되었습니다!', 'success');
-        } catch (e) {
-          showToast('복사 실패', 'error');
-        }
+        ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('복사되었습니다!', 'success'); }
+        catch (e) { showToast('복사 실패', 'error'); }
         document.body.removeChild(ta);
       };
       if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text)
-          .then(() => showToast('복사되었습니다!', 'success'))
-          .catch(fallback);
-      } else {
-        fallback();
-      }
+        navigator.clipboard.writeText(text).then(() => showToast('복사되었습니다!', 'success')).catch(fallback);
+      } else fallback();
     }
 
+    // 브라우저에는 카카오 REST API 키를 두지 않고 Cloudflare Worker를 통해서만 주소를 조회합니다.
     async function geocodeWithKakao(address) {
-   async function geocodeWithKakao(address) {
-  const clean = String(address || "").trim();
-  if (!clean) return null;
+      const clean = String(address || '').trim();
+      if (!clean) return null;
 
-  try {
-    const response = await fetch(
-      "https://giphosi-api.sesloveses.workers.dev/geocode",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ address: clean })
+      try {
+        const response = await fetch(GEOCODE_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ address: clean }),
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          console.error('Worker 주소 검색 실패:', response.status, data);
+          return null;
+        }
+
+        const lat = Number(data?.result?.lat);
+        const lng = Number(data?.result?.lng);
+
+        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
+
+        console.warn('Worker 응답에 좌표가 없습니다:', data);
+        return null;
+      } catch (error) {
+        console.error('Worker 연결 오류:', error);
+        return null;
       }
-    );
-
-    if (!response.ok) {
-      console.warn("주소 검색 실패:", response.status);
-      return null;
     }
 
-    const data = await response.json();
-
-    if (
-      data.result &&
-      Number.isFinite(data.result.lat) &&
-      Number.isFinite(data.result.lng)
-    ) {
-      return {
-        lat: data.result.lat,
-        lng: data.result.lng
-      };
-    }
-
-    return null;
-
-  } catch (e) {
-    console.warn("주소 검색 오류:", e);
-    return null;
-  }
-}         
-    }
-
-    // 빨간 테두리선(우체국 기표지)을 자동 검출해 '받는 분' 칸만 크롭 후 리사이즈
+    // 빨간/파란 기표지 테두리를 검출해 받는 분 칸을 우선 OCR합니다.
     async function preprocessImageForOCR(file) {
       return new Promise((resolve) => {
         const img = new Image();
@@ -377,33 +209,22 @@
           const scale = img.width > maxW ? (maxW / img.width) : 1;
           const w = Math.max(1, Math.round(img.width * scale));
           const h = Math.max(1, Math.round(img.height * scale));
-
           const fullCanvas = document.createElement('canvas');
-          fullCanvas.width = w;
-          fullCanvas.height = h;
+          fullCanvas.width = w; fullCanvas.height = h;
           const fctx = fullCanvas.getContext('2d', { willReadFrequently: true });
           fctx.drawImage(img, 0, 0, w, h);
 
           try {
             const imgData = fctx.getImageData(0, 0, w, h).data;
-            // 진한 빨간색 테두리선 또는 진한 파란색 테두리선 검출 (연한 파란 배경 제외)
             const isRedBorder = (r, g, b) => r > 140 && r > g * 1.38 && r > b * 1.38;
             const isBlueBorder = (r, g, b) => b > 145 && r < 115 && b > r * 1.75 && b > g * 1.15;
-
-            // 파란 기표지 여부 판별 (화면 내 파란 픽셀 비율)
-            let blueCount = 0;
-            let sampleTotal = 0;
-            for (let y = 0; y < h; y += 4) {
-              for (let x = 0; x < w; x += 4) {
-                const idx = (y * w + x) * 4;
-                sampleTotal++;
-                if (imgData[idx + 2] > imgData[idx] * 1.2 && imgData[idx + 2] > 110) blueCount++;
-              }
+            let blueCount = 0, sampleTotal = 0;
+            for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) {
+              const idx = (y * w + x) * 4; sampleTotal++;
+              if (imgData[idx + 2] > imgData[idx] * 1.2 && imgData[idx + 2] > 110) blueCount++;
             }
             const isBlueLabel = (blueCount / Math.max(1, sampleTotal)) > 0.22;
             const isBorderLinePixel = (r, g, b) => isRedBorder(r, g, b) || (isBlueLabel && isBlueBorder(r, g, b));
-
-            // 1) 행(가로)별 테두리선 비율 계산 (얇은 선만 후보로 채택)
             const rowRatio = new Float32Array(h);
             for (let y = 0; y < h; y++) {
               let cnt = 0;
@@ -413,51 +234,33 @@
               }
               rowRatio[y] = cnt / (w / 2);
             }
-
             const hLines = [];
             let inLine = false, startY = 0;
             const maxLineThickness = Math.max(6, Math.round(h * 0.035));
             for (let y = 0; y < h; y++) {
-              if (rowRatio[y] > 0.30) {
-                if (!inLine) { inLine = true; startY = y; }
-              } else if (inLine) {
+              if (rowRatio[y] > 0.30) { if (!inLine) { inLine = true; startY = y; } }
+              else if (inLine) {
                 inLine = false;
                 const thickness = y - startY;
-                if (thickness <= maxLineThickness) {
-                  hLines.push(Math.round((startY + y) / 2));
-                }
+                if (thickness <= maxLineThickness) hLines.push(Math.round((startY + y) / 2));
               }
             }
-            if (inLine && (h - startY) <= maxLineThickness) {
-              hLines.push(Math.round((startY + h) / 2));
-            }
-
-            // 가까운 선 병합
+            if (inLine && (h - startY) <= maxLineThickness) hLines.push(Math.round((startY + h) / 2));
             const mergedH = [];
             for (const y of hLines) {
               if (!mergedH.length || y - mergedH[mergedH.length - 1] > h * 0.03) mergedH.push(y);
               else mergedH[mergedH.length - 1] = Math.round((mergedH[mergedH.length - 1] + y) / 2);
             }
-
-            // 2) 가로선으로 나뉜 구간 중 '받는 분' 칸 선택
             const bands = [];
             for (let i = 0; i < mergedH.length - 1; i++) {
               const bh = mergedH[i + 1] - mergedH[i];
-              if (bh > h * 0.08 && bh < h * 0.45) {
-                bands.push({ y1: mergedH[i], y2: mergedH[i + 1], h: bh });
-              }
+              if (bh > h * 0.08 && bh < h * 0.45) bands.push({ y1: mergedH[i], y2: mergedH[i + 1], h: bh });
             }
-
-            // 파란 기표지는 보통 상단(보낸 분) + 중단(받는 분) + 하단(등기번호/바코드) 구조
             let targetBand = null;
-            if (bands.length >= 3) {
-              targetBand = isBlueLabel ? bands[1] : bands[2];
-            } else if (bands.length === 2) {
-              targetBand = bands[1];
-            }
+            if (bands.length >= 3) targetBand = isBlueLabel ? bands[1] : bands[2];
+            else if (bands.length === 2) targetBand = bands[1];
 
             if (targetBand) {
-              // 3) 해당 칸 내부에서 왼쪽/오른쪽 세로 테두리선 검출
               const colRatio = new Float32Array(w);
               const scanY1 = Math.max(0, targetBand.y1 + 4);
               const scanY2 = Math.min(h, targetBand.y2 - 4);
@@ -470,51 +273,32 @@
                 }
                 colRatio[x] = cnt / (scanH / 2);
               }
-
               let leftX = Math.round(w * 0.16);
               for (let x = Math.round(w * 0.04); x < Math.round(w * 0.34); x++) {
-                if (colRatio[x] > 0.35) {
-                  leftX = x + Math.round(w * 0.02);
-                  break;
-                }
+                if (colRatio[x] > 0.35) { leftX = x + Math.round(w * 0.02); break; }
               }
               let rightX = Math.round(w * 0.96);
               for (let x = w - 1; x > Math.round(w * 0.78); x--) {
-                if (colRatio[x] > 0.35) {
-                  rightX = x - Math.round(w * 0.01);
-                  break;
-                }
+                if (colRatio[x] > 0.35) { rightX = x - Math.round(w * 0.01); break; }
               }
-
-              const cropX = Math.max(0, leftX);
-              const cropY = Math.max(0, targetBand.y1 + 4);
+              const cropX = Math.max(0, leftX), cropY = Math.max(0, targetBand.y1 + 4);
               const cropW = Math.max(100, Math.min(w - cropX, rightX - cropX));
               const cropH = Math.max(80, Math.min(h - cropY, targetBand.h - 8));
-
               const cropCanvas = document.createElement('canvas');
-              cropCanvas.width = cropW;
-              cropCanvas.height = cropH;
+              cropCanvas.width = cropW; cropCanvas.height = cropH;
               cropCanvas.getContext('2d').drawImage(fullCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-              resolve(cropCanvas);
-              return;
+              resolve(cropCanvas); return;
             }
-          } catch (e) {
-            console.warn('테두리선(빨간/파란) 검출 실패, 전체 이미지로 폴백:', e);
-          }
-
+          } catch (e) { console.warn('테두리선 검출 실패, 전체 이미지로 폴백:', e); }
           resolve(fullCanvas);
         };
-        img.onerror = () => {
-          URL.revokeObjectURL(url);
-          resolve(file);
-        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
         img.src = url;
       });
     }
 
     function extractReceiverAddress(raw) {
       if (!raw) return '';
-
       const cutAtAddressEnd = (text) => {
         if (!text) return '';
         const stopPatterns = [
@@ -526,87 +310,52 @@
           /\b\d{5}\b/,
           /\s*\([^)]*(?:동|호|층|귀하|연락처|임시)[^)]*\)/,
         ];
-
         let cutIdx = text.length;
         for (const re of stopPatterns) {
           const m = text.match(re);
-          if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) {
-            cutIdx = m.index;
-          }
+          if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) cutIdx = m.index;
         }
-
         let trimmed = text.slice(0, cutIdx).trim();
-
         const pobEnd = trimmed.match(/^(.*?\b사서함\s*\d+(?:-\d+)*(?:\s*호)?)/);
-        if (pobEnd) {
-          return pobEnd[1].replace(/[,·/|\s]+$/g, '').trim();
-        }
-
+        if (pobEnd) return pobEnd[1].replace(/[,·/|\s]+$/g, '').trim();
         trimmed = trimmed.replace(/(\b\d+(?:-\d+)?\s*(?:동|호|층))(?:\s+[가-힣]{2,4}(?:\s*\*?\s*귀하)?|\s+임시.*)?$/, '$1');
-
         return trimmed.replace(/[,·/|\s]+$/g, '').trim();
       };
 
-      const lines = raw
-        .replace(/\r/g, '\n')
-        .split('\n')
-        .map((l) => l.replace(/\s+/g, ' ').trim())
-        .filter(Boolean);
-
+      const lines = raw.replace(/\r/g, '\n').split('\n')
+        .map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
       const cleanNoise = (s) => s
         .replace(/(?:0\d{1,2}|050\d)[-\s)]?\d{3,4}[-\s*]*\d{0,4}/g, ' ')
         .replace(/\b\d{5}\b/g, ' ')
         .replace(/등기번호[:\s]*[\d-]+/g, ' ')
         .replace(/부\s*4\s*창원\s*M?\s*619\s*진해/gi, ' ')
         .replace(/(보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|신청\s*및\s*배달안내|1588-\d+|귀하)/gi, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+        .replace(/\s+/g, ' ').trim();
 
       const recvLineIdx = lines.findIndex((l) => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
       const sendLineIdx = lines.findIndex((l) => /보\s*낸\s*분|보\s*내\s*는\s*분|발\s*신\s*인/.test(l));
       let targetLines = lines;
-
       if (recvLineIdx !== -1 && sendLineIdx !== -1) {
         targetLines = sendLineIdx < recvLineIdx ? lines.slice(recvLineIdx) : lines.slice(recvLineIdx, sendLineIdx);
-      } else if (recvLineIdx !== -1) {
-        targetLines = lines.slice(recvLineIdx);
-      } else if (sendLineIdx !== -1) {
-        targetLines = sendLineIdx >= 2 ? lines.slice(0, sendLineIdx) : lines.slice(sendLineIdx + 2);
-      }
+      } else if (recvLineIdx !== -1) targetLines = lines.slice(recvLineIdx);
+      else if (sendLineIdx !== -1) targetLines = sendLineIdx >= 2 ? lines.slice(0, sendLineIdx) : lines.slice(sendLineIdx + 2);
 
       const stripRegionPrefix = (addr) => addr
-        .replace(/^(?:경상남도|경남)\s*/g, '')
-        .replace(/^창원시\s*/g, '')
-        .replace(/^진해구\s*/g, '')
-        .trim();
-
+        .replace(/^(?:경상남도|경남)\s*/g, '').replace(/^창원시\s*/g, '').replace(/^진해구\s*/g, '').trim();
       const fullClean = cleanNoise(targetLines.join(' '))
         .replace(/([0-9]+)\s*[<>{}\[\]]\s*([0-9]+)/g, '$1-$2')
-        .replace(/[.·,;:、"'`~^|]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-
+        .replace(/[.·,;:、"'`~^|]+/g, ' ').replace(/\s+/g, ' ').trim();
       const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
-      if (directPob) {
-        return `사서함 ${directPob[1].trim()}`;
-      }
+      if (directPob) return `사서함 ${directPob[1].trim()}`;
 
       const sidoPattern = /(?:경상남도|경남|부산광역시|부산|서울특별시|서울|대구광역시|대구|인천광역시|인천|광주광역시|광주|대전광역시|대전|울산광역시|울산|세종특별자치시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|제주특별자치도|제주)\s+[가-힣0-9]+(?:시|군|구)/g;
       const sidoMatches = [...fullClean.matchAll(sidoPattern)];
-      const baseText = sidoMatches.length > 0
-        ? fullClean.slice(sidoMatches[sidoMatches.length - 1].index).trim()
-        : fullClean;
-
+      const baseText = sidoMatches.length > 0 ? fullClean.slice(sidoMatches[sidoMatches.length - 1].index).trim() : fullClean;
       const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
       if (hasBuilding) {
-        const bldgMatch = baseText.match(
-          /([가-힣0-9]+(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+)*?(?:아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)(?:\s*\d+\s*동)?(?:\s*\d+\s*호)?)/
-        );
-        if (bldgMatch) {
-          return bldgMatch[1].replace(/\s+/g, ' ').trim();
-        }
+        const bldgMatch = baseText.match(/([가-힣0-9]+(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+)*?(?:아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)(?:\s*\d+\s*동)?(?:\s*\d+\s*호)?)/);
+        if (bldgMatch) return bldgMatch[1].replace(/\s+/g, ' ').trim();
       }
-
       return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
     }
 
@@ -616,46 +365,27 @@
     }
 
     function initMap() {
-      if (typeof L === 'undefined') {
-        showToast('지도를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error');
-        return;
-      }
+      if (typeof L === 'undefined') { showToast('지도를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error'); return; }
       state.map = L.map('map', { zoomControl: true, attributionControl: true }).setView(JINHAE_CENTER, 14);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap',
-      }).addTo(state.map);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(state.map);
       state.markersLayer = L.layerGroup().addTo(state.map);
     }
 
     function renderMap(fit = true) {
-      if (!state.map) return;
+      if (!state.map || !state.markersLayer) return;
       state.markersLayer.clearLayers();
       if (state.routeLine) { state.map.removeLayer(state.routeLine); state.routeLine = null; }
       state.markerMap = {};
-
-      const items = getItems();
-      const coords = [];
-
+      const items = getItems(), coords = [];
       items.forEach((item, idx) => {
         if (item.lat == null || item.lng == null) return;
         const num = idx + 1;
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`,
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-        });
+        const icon = L.divIcon({ className: '', html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
         const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
         marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
-        state.markerMap[item.id] = marker;
-        coords.push([item.lat, item.lng]);
+        state.markerMap[item.id] = marker; coords.push([item.lat, item.lng]);
       });
-
-      if (state.showLine && coords.length >= 2) {
-        state.routeLine = L.polyline(coords, { color: '#2563eb', weight: 3, dashArray: '6,6' }).addTo(state.map);
-      }
-
+      if (state.showLine && coords.length >= 2) state.routeLine = L.polyline(coords, { color: '#2563eb', weight: 3, dashArray: '6,6' }).addTo(state.map);
       if (fit && coords.length > 0) {
         if (coords.length === 1) state.map.setView(coords[0], 16);
         else state.map.fitBounds(coords, { padding: [30, 30], maxZoom: 16 });
@@ -664,189 +394,110 @@
 
     function renderAll(fit = true) {
       const items = getItems();
-      const doneCount = items.filter((i) => i.done).length;
-      const pendingCount = items.length - doneCount;
-
+      const doneCount = items.filter((i) => i.done).length, pendingCount = items.length - doneCount;
       document.getElementById('datePicker').value = state.date;
       document.getElementById('statTotal').textContent = `총 ${items.length}건`;
       document.getElementById('statPending').textContent = `대기 ${pendingCount}`;
       document.getElementById('statDone').textContent = `완료 ${doneCount}`;
       document.getElementById('listHeading').textContent = `${state.date} 저장 목록 (${items.length}건)`;
       document.getElementById('navListLabel').textContent = `저장된 목록 (${items.length})`;
-
       const container = document.getElementById('itemsContainer');
       if (!items.length) {
         container.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 py-8 text-center text-xs font-bold text-slate-400">저장된 주소가 없습니다.</div>`;
       } else {
         container.innerHTML = items.map((item, idx) => {
-          const num = idx + 1;
-          const enc = encodeURIComponent(item.address);
-          const webUrl = `https://map.kakao.com/link/search/${enc}`;
-          const appUrl = `kakaomap://search?q=${enc}`;
+          const num = idx + 1, enc = encodeURIComponent(item.address);
+          const webUrl = `https://map.kakao.com/link/search/${enc}`, appUrl = `kakaomap://search?q=${enc}`;
           const missing = item.lat == null || item.lng == null;
-
           return `
-            <div class="item-card bg-white rounded-2xl p-3.5 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-2.5 transition" draggable="true" data-id="${item.id}" data-index="${idx}">
-              <div class="flex items-start gap-2 cursor-pointer" onclick="window.focusPin('${item.id}')">
+            <div class="item-card bg-white rounded-2xl p-3.5 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-2.5 transition" draggable="true" data-id="${escapeHtml(item.id)}" data-index="${idx}">
+              <div class="flex items-start gap-2 cursor-pointer" onclick="window.focusPin('${escapeHtml(item.id)}')">
                 <button type="button" class="drag-handle shrink-0 w-6 h-7 flex items-center justify-center text-slate-400 hover:text-slate-700 text-base font-bold -ml-1" title="드래그하여 순서 변경" onclick="event.stopPropagation()">⋮⋮</button>
-                <span class="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-xs font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">
-                  ${num}
-                </span>
+                <span class="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-xs font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">${num}</span>
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-extrabold leading-snug ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">
-                    ${escapeHtml(item.address)}
-                  </p>
+                  <p class="text-sm font-extrabold leading-snug ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
                   ${missing ? `<span class="inline-block mt-1 text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인 · 일괄 갱신 필요</span>` : ''}
-                  ${item.rawText ? `
-                    <details class="mt-1.5" onclick="event.stopPropagation()">
-                      <summary class="text-[10px] font-bold text-slate-500 cursor-pointer">OCR 원본 보기</summary>
-                      <pre class="mt-1 p-2 rounded-lg bg-slate-100 text-[10px] text-slate-700 whitespace-pre-wrap break-all max-h-32 overflow-y-auto">${escapeHtml(item.rawText)}</pre>
-                    </details>
-                  ` : ''}
+                  ${item.rawText ? `<details class="mt-1.5" onclick="event.stopPropagation()"><summary class="text-[10px] font-bold text-slate-500 cursor-pointer">OCR 원본 보기</summary><pre class="mt-1 p-2 rounded-lg bg-slate-100 text-[10px] text-slate-700 whitespace-pre-wrap break-all max-h-32 overflow-y-auto">${escapeHtml(item.rawText)}</pre></details>` : ''}
                 </div>
-                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${item.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">
-                  ${item.done ? '완료' : '대기'}
-                </button>
+                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${escapeHtml(item.id)}')" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">${item.done ? '완료' : '대기'}</button>
               </div>
               <div class="grid grid-cols-4 gap-1.5">
-                <button type="button" onclick="window.copyOne('${item.id}')" class="py-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-extrabold">원터치 복사</button>
+                <button type="button" onclick="window.copyOne('${escapeHtml(item.id)}')" class="py-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-extrabold">원터치 복사</button>
                 <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-2 rounded-xl bg-[#FEE500] text-[#191919] text-[11px] font-extrabold text-center">카카오 웹</a>
                 <a href="${appUrl}" class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold text-center">카카오 앱</a>
-                <button type="button" onclick="window.deleteOne('${item.id}')" class="py-2 rounded-xl bg-red-50 text-red-600 text-[11px] font-extrabold">삭제</button>
+                <button type="button" onclick="window.deleteOne('${escapeHtml(item.id)}')" class="py-2 rounded-xl bg-red-50 text-red-600 text-[11px] font-extrabold">삭제</button>
               </div>
-            </div>
-          `;
+            </div>`;
         }).join('');
         attachDragAndDrop(container);
       }
-
       renderMap(fit);
     }
 
     function moveItemOrder(fromIdx, toIdx) {
       const items = getItems();
       if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= items.length || toIdx >= items.length) return;
-      const [moved] = items.splice(fromIdx, 1);
-      items.splice(toIdx, 0, moved);
-      state.folders[state.date] = items;
-      saveData();
-      renderAll(false);
-      showToast('순서가 변경되었습니다.', 'success');
+      const [moved] = items.splice(fromIdx, 1); items.splice(toIdx, 0, moved);
+      state.folders[state.date] = items; saveData(); renderAll(false); showToast('순서가 변경되었습니다.', 'success');
     }
 
     function attachDragAndDrop(container) {
       let dragSrcIndex = null;
       const cards = Array.from(container.querySelectorAll('.item-card'));
-
       cards.forEach((card) => {
-        card.addEventListener('dragstart', (e) => {
-          dragSrcIndex = Number(card.dataset.index);
-          card.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
-        });
-        card.addEventListener('dragover', (e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          cards.forEach((c) => c.classList.remove('drag-over'));
-          if (Number(card.dataset.index) !== dragSrcIndex) card.classList.add('drag-over');
-        });
+        card.addEventListener('dragstart', (e) => { dragSrcIndex = Number(card.dataset.index); card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+        card.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; cards.forEach((c) => c.classList.remove('drag-over')); if (Number(card.dataset.index) !== dragSrcIndex) card.classList.add('drag-over'); });
         card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
-        card.addEventListener('drop', (e) => {
-          e.preventDefault();
-          const targetIdx = Number(card.dataset.index);
-          card.classList.remove('drag-over');
-          if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) {
-            moveItemOrder(dragSrcIndex, targetIdx);
-          }
-        });
-        card.addEventListener('dragend', () => {
-          cards.forEach((c) => c.classList.remove('dragging', 'drag-over'));
-          dragSrcIndex = null;
-        });
-
+        card.addEventListener('drop', (e) => { e.preventDefault(); const targetIdx = Number(card.dataset.index); card.classList.remove('drag-over'); if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) moveItemOrder(dragSrcIndex, targetIdx); });
+        card.addEventListener('dragend', () => { cards.forEach((c) => c.classList.remove('dragging', 'drag-over')); dragSrcIndex = null; });
         const handle = card.querySelector('.drag-handle');
         if (!handle) return;
-        let touchSrcIdx = null;
-        let touchTargetIdx = null;
-
-        handle.addEventListener('touchstart', () => {
-          touchSrcIdx = Number(card.dataset.index);
-          touchTargetIdx = touchSrcIdx;
-          card.classList.add('dragging');
-        }, { passive: true });
-
+        let touchSrcIdx = null, touchTargetIdx = null;
+        handle.addEventListener('touchstart', () => { touchSrcIdx = Number(card.dataset.index); touchTargetIdx = touchSrcIdx; card.classList.add('dragging'); }, { passive: true });
         handle.addEventListener('touchmove', (e) => {
           if (touchSrcIdx === null) return;
           e.preventDefault();
-          const touch = e.touches[0];
-          const el = document.elementFromPoint(touch.clientX, touch.clientY);
+          const touch = e.touches[0], el = document.elementFromPoint(touch.clientX, touch.clientY);
           const overCard = el ? el.closest('.item-card') : null;
           cards.forEach((c) => c.classList.remove('drag-over'));
-          if (overCard && container.contains(overCard)) {
-            touchTargetIdx = Number(overCard.dataset.index);
-            if (touchTargetIdx !== touchSrcIdx) overCard.classList.add('drag-over');
-          }
+          if (overCard && container.contains(overCard)) { touchTargetIdx = Number(overCard.dataset.index); if (touchTargetIdx !== touchSrcIdx) overCard.classList.add('drag-over'); }
         }, { passive: false });
-
         handle.addEventListener('touchend', () => {
           cards.forEach((c) => c.classList.remove('dragging', 'drag-over'));
-          if (touchSrcIdx !== null && touchTargetIdx !== null && touchSrcIdx !== touchTargetIdx) {
-            moveItemOrder(touchSrcIdx, touchTargetIdx);
-          }
-          touchSrcIdx = null;
-          touchTargetIdx = null;
+          if (touchSrcIdx !== null && touchTargetIdx !== null && touchSrcIdx !== touchTargetIdx) moveItemOrder(touchSrcIdx, touchTargetIdx);
+          touchSrcIdx = null; touchTargetIdx = null;
         });
       });
     }
 
     window.toggleDone = (id) => {
-      const it = getItems().find((x) => x.id === id);
-      if (!it) return;
-      it.done = !it.done;
-      saveData();
-      renderAll(false);
+      const it = getItems().find((x) => x.id === id); if (!it) return;
+      it.done = !it.done; saveData(); renderAll(false);
     };
     window.deleteOne = (id) => {
       state.folders[state.date] = getItems().filter((x) => x.id !== id);
       if (!state.folders[state.date].length) delete state.folders[state.date];
-      saveData();
-      renderAll(true);
-      showToast('삭제되었습니다.');
+      saveData(); renderAll(true); showToast('삭제되었습니다.');
     };
-    window.copyOne = (id) => {
-      const it = getItems().find((x) => x.id === id);
-      if (it) copyText(it.address);
-    };
+    window.copyOne = (id) => { const it = getItems().find((x) => x.id === id); if (it) copyText(it.address); };
     window.focusPin = (id) => {
       const it = getItems().find((x) => x.id === id);
-      if (it && it.lat != null && state.markerMap[id]) {
-        state.map.setView([it.lat, it.lng], 16, { animate: true });
-        state.markerMap[id].openPopup();
-      } else {
-        showToast('좌표가 없습니다. 상단 [미좌표 핀 일괄 갱신]을 눌러주세요.', 'error');
-      }
+      if (it && it.lat != null && state.markerMap[id]) { state.map.setView([it.lat, it.lng], 16, { animate: true }); state.markerMap[id].openPopup(); }
+      else showToast('좌표가 없습니다. [미좌표 핀 일괄 갱신]을 눌러주세요.', 'error');
     };
 
     async function refreshMissingCoords() {
-      const items = getItems();
-      const targets = items.filter((i) => i.lat == null || i.lng == null);
-      if (!targets.length) {
-        showToast('모든 항목의 좌표가 이미 있습니다.');
-        return;
-      }
-      showToast(`카카오 API로 ${targets.length}건 좌표 갱신 중...`);
+      const items = getItems(), targets = items.filter((i) => i.lat == null || i.lng == null);
+      if (!targets.length) { showToast('모든 항목의 좌표가 이미 있습니다.'); return; }
+      showToast(`주소 ${targets.length}건의 좌표를 조회합니다...`);
       let ok = 0;
       for (const item of targets) {
         const coords = await geocodeWithKakao(item.address);
-        if (coords) {
-          item.lat = coords.lat;
-          item.lng = coords.lng;
-          ok++;
-        }
+        if (coords) { item.lat = coords.lat; item.lng = coords.lng; ok++; }
       }
-      saveData();
-      renderAll(true);
-      showToast(ok > 0 ? `${ok}건 좌표 갱신 완료!` : '좌표를 찾지 못했습니다. API 키/활성화 설정을 확인하세요.', ok > 0 ? 'success' : 'error');
+      saveData(); renderAll(true);
+      if (ok > 0) showToast(`${ok}건 좌표 갱신 완료!`, 'success');
+      else showToast('좌표를 찾지 못했습니다. 주소 또는 Worker 응답을 확인해야 합니다.', 'error');
     }
 
     function switchTab(tab) {
@@ -862,36 +513,19 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-      renderBuildBadge();
-      loadData();
-      initMap();
-      renderAll(true);
+      renderBuildBadge(); loadData(); initMap(); renderAll(true);
+      if (getItems().some((i) => i.lat == null || i.lng == null)) refreshMissingCoords();
 
-      if (getItems().some((i) => i.lat == null)) {
-        refreshMissingCoords();
-      }
-
-      document.getElementById('datePicker').addEventListener('change', (e) => {
-        if (!e.target.value) return;
-        state.date = e.target.value;
-        renderAll(true);
-      });
-
+      document.getElementById('datePicker').addEventListener('change', (e) => { if (!e.target.value) return; state.date = e.target.value; renderAll(true); });
       document.getElementById('navUpload').addEventListener('click', () => switchTab('upload'));
       document.getElementById('navList').addEventListener('click', () => switchTab('list'));
 
-      document.getElementById('btnToggleLine').addEventListener('click', (e) => {
-        state.showLine = !state.showLine;
-        e.target.textContent = `동선 선: ${state.showLine ? 'ON' : 'OFF'}`;
-        renderMap(false);
-      });
+      document.getElementById('btnToggleLine').addEventListener('click', (e) => { state.showLine = !state.showLine; e.target.textContent = `동선 선: ${state.showLine ? 'ON' : 'OFF'}`; renderMap(false); });
       document.getElementById('btnFitAll').addEventListener('click', () => renderMap(true));
       document.getElementById('btnFullMap').addEventListener('click', (e) => {
         state.fullMap = !state.fullMap;
         const sec = document.getElementById('mapSection');
-        sec.className = state.fullMap
-          ? 'relative w-full h-[78vh] shrink-0 bg-slate-200 border-b border-slate-300'
-          : 'relative w-full h-[36vh] min-h-[220px] shrink-0 bg-slate-200 border-b border-slate-300';
+        sec.className = state.fullMap ? 'relative w-full h-[78vh] shrink-0 bg-slate-200 border-b border-slate-300' : 'relative w-full h-[36vh] min-h-[220px] shrink-0 bg-slate-200 border-b border-slate-300';
         e.target.textContent = state.fullMap ? '축소' : '전체화면';
         setTimeout(() => state.map.invalidateSize(), 150);
       });
@@ -905,48 +539,36 @@
 
       document.getElementById('btnRegeocodeAll').addEventListener('click', refreshMissingCoords);
       document.getElementById('btnCopyAll').addEventListener('click', () => {
-        const items = getItems();
-        if (!items.length) return showToast('복사할 주소가 없습니다.', 'error');
+        const items = getItems(); if (!items.length) return showToast('복사할 주소가 없습니다.', 'error');
         copyText(items.map((it, i) => `${i + 1}. ${it.address}`).join('\n'));
       });
 
       document.getElementById('btnAddManual').addEventListener('click', async () => {
-        const input = document.getElementById('manualAddrInput');
-        const addr = input.value.trim();
+        const input = document.getElementById('manualAddrInput'), addr = input.value.trim();
         if (!addr) return showToast('주소를 입력해 주세요.', 'error');
+        const button = document.getElementById('btnAddManual');
+        button.disabled = true; button.textContent = '좌표 검색 중...';
         const coords = await geocodeWithKakao(addr);
         if (!state.folders[state.date]) state.folders[state.date] = [];
         state.folders[state.date].push({
           id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-          address: addr,
-          done: false,
-          lat: coords ? coords.lat : null,
-          lng: coords ? coords.lng : null,
+          address: addr, done: false, lat: coords ? coords.lat : null, lng: coords ? coords.lng : null,
         });
-        saveData();
-        input.value = '';
-        switchTab('list');
-        renderAll(true);
-        showToast(coords ? '정확한 위치에 핀이 추가되었습니다!' : '추가됨 (좌표 미확인)', coords ? 'success' : 'error');
+        saveData(); input.value = ''; switchTab('list'); renderAll(true);
+        showToast(coords ? '정확한 위치에 핀이 추가되었습니다!' : '주소는 추가했지만 좌표를 찾지 못했습니다.', coords ? 'success' : 'error');
+        button.disabled = false; button.textContent = '좌표 찾고 추가';
       });
 
       document.getElementById('batchFileInput').addEventListener('change', async (e) => {
-        const files = Array.from(e.target.files || []);
-        if (!files.length) return;
-        if (typeof Tesseract === 'undefined') {
-          showToast('OCR 엔진을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.', 'error');
-          e.target.value = '';
-          return;
-        }
+        const files = Array.from(e.target.files || []); if (!files.length) return;
+        if (typeof Tesseract === 'undefined') { showToast('OCR 엔진을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.', 'error'); e.target.value = ''; return; }
         const pEl = document.getElementById('ocrProgressText');
         if (!state.folders[state.date]) state.folders[state.date] = [];
-
         pEl.textContent = 'OCR 엔진 초기화 중 (최초 1회)...';
         let worker = null;
         try {
           worker = await Tesseract.createWorker('kor');
           await worker.setParameters({ tessedit_pageseg_mode: '3' });
-
           for (let i = 0; i < files.length; i++) {
             pEl.textContent = `${i + 1} / ${files.length}장 주소 인식 중...`;
             try {
@@ -954,113 +576,61 @@
               const res = await worker.recognize(inputImg);
               const rawText = res.data.text || '';
               let extracted = extractReceiverAddress(rawText);
-
               if (!extracted || extracted.length < 8) {
                 const fallbackRes = await worker.recognize(files[i]);
                 const fallbackExtracted = extractReceiverAddress(fallbackRes.data.text || '');
                 if (fallbackExtracted.length > extracted.length) extracted = fallbackExtracted;
               }
-
               const finalAddr = extracted || `[확인필요] ${files[i].name}`;
               const isPobOnly = /사서함/.test(finalAddr);
               const coords = (extracted && !isPobOnly) ? await geocodeWithKakao(extracted) : null;
               state.folders[state.date].push({
-                id: String(Date.now() + i),
-                address: finalAddr,
-                rawText: rawText.trim(),
-                done: false,
-                lat: coords ? coords.lat : null,
-                lng: coords ? coords.lng : null,
+                id: String(Date.now() + i), address: finalAddr, rawText: rawText.trim(), done: false,
+                lat: coords ? coords.lat : null, lng: coords ? coords.lng : null,
               });
             } catch (err) {
-              state.folders[state.date].push({
-                id: String(Date.now() + i),
-                address: `[확인필요] ${files[i].name}`,
-                done: false,
-                lat: null,
-                lng: null,
-              });
+              console.error('사진 처리 실패:', files[i].name, err);
+              state.folders[state.date].push({ id: String(Date.now() + i), address: `[확인필요] ${files[i].name}`, done: false, lat: null, lng: null });
             }
           }
+        } catch (err) {
+          console.error('OCR 작업 실패:', err);
+          showToast('OCR 작업 중 오류가 발생했습니다.', 'error');
         } finally {
-          if (worker) {
-            await worker.terminate();
-          }
+          if (worker) await worker.terminate();
         }
-
         pEl.textContent = '일괄 업로드 완료!';
-        saveData();
-        switchTab('list');
-        renderAll(true);
-        e.target.value = '';
+        saveData(); switchTab('list'); renderAll(true); e.target.value = '';
       });
 
       document.getElementById('btnExportJson').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(state.folders, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `pinboard-backup-${state.date}.json`;
-        a.click();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pinboard-backup-${state.date}.json`; a.click();
+        URL.revokeObjectURL(a.href);
       });
       document.getElementById('importJsonInput').addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+        const file = e.target.files[0]; if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
           try {
-            state.folders = JSON.parse(ev.target.result);
-            saveData();
-            renderAll(true);
-            showToast('JSON 복원 완료!', 'success');
-          } catch (err) {
-            showToast('올바른 JSON 파일이 아닙니다.', 'error');
-          }
+            const parsed = JSON.parse(ev.target.result);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid data');
+            state.folders = parsed; saveData(); renderAll(true); showToast('JSON 복원 완료!', 'success');
+          } catch (err) { showToast('올바른 JSON 파일이 아닙니다.', 'error'); }
         };
-        reader.readAsText(file);
-        e.target.value = '';
+        reader.readAsText(file); e.target.value = '';
       });
 
       const clearModal = document.getElementById('clearModal');
       document.getElementById('btnClearFolder').addEventListener('click', () => {
         if (!getItems().length) return showToast('비울 항목이 없습니다.', 'error');
         document.getElementById('clearModalDesc').textContent = `${state.date}의 모든 주소를 삭제합니다.`;
-        clearModal.classList.remove('hidden');
-        clearModal.classList.add('flex');
+        clearModal.classList.remove('hidden'); clearModal.classList.add('flex');
       });
-      document.getElementById('btnClearCancel').addEventListener('click', () => {
-        clearModal.classList.add('hidden');
-        clearModal.classList.remove('flex');
-      });
+      document.getElementById('btnClearCancel').addEventListener('click', () => { clearModal.classList.add('hidden'); clearModal.classList.remove('flex'); });
       document.getElementById('btnClearConfirm').addEventListener('click', () => {
-        delete state.folders[state.date];
-        saveData();
-        renderAll(true);
-        clearModal.classList.add('hidden');
-        clearModal.classList.remove('flex');
-        showToast('폴더를 비웠습니다.');
-      });
-
-      const apiModal = document.getElementById('apiModal');
-      const apiKeyInput = document.getElementById('apiKeyInput');
-      const closeApi = () => { apiModal.classList.add('hidden'); apiModal.classList.remove('flex'); };
-      document.getElementById('btnApiSettings').addEventListener('click', () => {
-        apiKeyInput.value = getKakaoKey();
-        apiModal.classList.remove('hidden');
-        apiModal.classList.add('flex');
-      });
-      document.getElementById('btnCloseApiModal').addEventListener('click', closeApi);
-      document.getElementById('btnResetApiKey').addEventListener('click', () => {
-        localStorage.removeItem(KAKAO_KEY_STORAGE);
-        apiKeyInput.value = DEFAULT_KAKAO_KEY;
-        showToast('기본 키로 복원됨', 'success');
-        closeApi();
-      });
-      document.getElementById('btnSaveApiKey').addEventListener('click', () => {
-        const val = apiKeyInput.value.trim();
-        if (!val) return showToast('API 키를 입력해 주세요.', 'error');
-        localStorage.setItem(KAKAO_KEY_STORAGE, val);
-        showToast('API 키가 저장되었습니다.', 'success');
-        closeApi();
+        delete state.folders[state.date]; saveData(); renderAll(true);
+        clearModal.classList.add('hidden'); clearModal.classList.remove('flex'); showToast('폴더를 비웠습니다.');
       });
     });
   </script>
