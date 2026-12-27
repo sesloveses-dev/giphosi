@@ -30,6 +30,7 @@
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/27 20:00</span>
+        <span id="mapEngineBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-white/15 border border-white/30 text-[10px] font-extrabold text-white">OSM</span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
       </div>
@@ -545,6 +546,14 @@
     function renderBuildBadge() {
       const badge = document.getElementById('buildTimeBadge');
       if (badge) badge.textContent = APP_VERSION;
+      const engineBadge = document.getElementById('mapEngineBadge');
+      if (engineBadge) {
+        const isKakao = state.provider === 'kakao' && !!(window.kakao && window.kakao.maps);
+        engineBadge.textContent = isKakao ? '카카오맵' : 'OSM';
+        engineBadge.className = isKakao
+          ? 'shrink-0 px-1.5 py-0.5 rounded bg-[#FEE500] text-[#191919] text-[10px] font-extrabold'
+          : 'shrink-0 px-1.5 py-0.5 rounded bg-white/15 border border-white/30 text-[10px] font-extrabold text-white';
+      }
     }
 
     function renderAll(fit = true) {
@@ -707,7 +716,13 @@
         if (val) localStorage.setItem(KAKAO_JS_KEY_STORAGE, val);
         mapModal.classList.add('hidden'); mapModal.classList.remove('flex');
         await initMap();
-        showToast(selected === 'kakao' ? '카카오맵으로 전환했습니다.' : '기본 지도(OSM)로 전환했습니다.', 'success');
+        renderBuildBadge();
+        renderAll(true);
+        setTimeout(() => {
+          if (state.provider === 'kakao' && state.map && state.map.relayout) state.map.relayout();
+          else if (state.map && state.map.invalidateSize) state.map.invalidateSize();
+        }, 120);
+        showToast(state.provider === 'kakao' ? '카카오맵 화면으로 전환했습니다.' : '기본 지도(OSM) 화면으로 전환했습니다.', 'success');
       });
 
       document.getElementById('btnToggleLine').addEventListener('click', (e) => { state.showLine = !state.showLine; e.target.textContent = `동선 선: ${state.showLine ? 'ON' : 'OFF'}`; renderMap(false); });
