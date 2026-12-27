@@ -528,7 +528,11 @@
         .trim();
 
       // [최우선] 필터링된 '받는 분' 텍스트 안에서만 탐색
-      const fullClean = cleanNoise(targetLines.join(' '));
+      const fullClean = cleanNoise(targetLines.join(' '))
+        .replace(/([0-9]+)\s*[<>{}\[\]]\s*([0-9]+)/g, '$1-$2')
+        .replace(/[.·,;:、"'`~^|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 
       // 1) 사서함이 있는 경우: 사서함 번호까지만 표시
       const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
@@ -554,7 +558,7 @@
       }
 
       // 3) 일반 주택인 경우: 인식한 주소 모두 그대로 표시 (최소한의 앞/뒤 공백만 정리)
-      return stripRegionPrefix(baseText).replace(/\s+/g, ' ').trim();
+      return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
     }
 
     function initMap() {
