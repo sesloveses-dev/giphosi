@@ -377,7 +377,7 @@
         img.onload = () => {
           URL.revokeObjectURL(url);
           const canvas = document.createElement('canvas');
-          const maxW = 1600;
+          const maxW = 1100; // 모바일 먹통 방지를 위해 해상도 최적화
           const scale = img.width > maxW ? maxW / img.width : 1;
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
@@ -491,6 +491,26 @@
         .replace(/\s+/g, ' ')
         .trim();
 
+      // [핵심] 보낸 분 / 보내는 분 / 발신인 영역을 먼저 제거하고 '받는 분' 영역만 남기기
+      const recvLineIdx = lines.findIndex((l) => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
+      const sendLineIdx = lines.findIndex((l) => /보\s*낸\s*분|보\s*내\s*는\s*분|발\s*신\s*인/.test(l));
+      let targetLines = lines;
+
+      if (recvLineIdx !== -1 && sendLineIdx !== -1) {
+        if (sendLineIdx < recvLineIdx) {
+          // 보낸 분이 위, 받는 분이 아래 -> 받는 분 줄부터 끝까지
+          targetLines = lines.slice(recvLineIdx);
+        } else {
+          // 받는 분이 위, 보낸 분이 아래 -> 받는 분 줄부터 보낸 분 직전까지
+          targetLines = lines.slice(recvLineIdx, sendLineIdx);
+        }
+      } else if (recvLineIdx !== -1) {
+        targetLines = lines.slice(recvLineIdx);
+      } else if (sendLineIdx !== -1) {
+        // 보낸 분만 인식된 경우: 보낸 분 위쪽이 2줄 이상이면 위쪽(받는 분)을 우선 사용
+        targetLines = sendLineIdx >= 2 ? lines.slice(0, sendLineIdx) : lines.slice(sendLineIdx + 2);
+      }
+
       const sidoPattern = '(서울특별시|서울시|서울|부산광역시|부산시|부산|대구광역시|대구시|대구|인천광역시|인천시|인천|광주광역시|광주시|광주|대전광역시|대전시|대전|울산광역시|울산시|울산|세종특별자치시|세종시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|경상남도|경남|제주특별자치도|제주도|제주)';
 
       const roadRegex = new RegExp(
@@ -507,12 +527,62 @@
         .replace(/^진해구\s*/g, '')
         .trim();
 
-      // [최우선] '사서함'이 나오면 뒤의 내용은 더 이상 읽지 않고 '사서함 번호'까지만 즉시 반환
-      const fullClean = cleanNoise(lines.join(' '));
+      // [최우선] 필터링된 '받는 분' 텍스트 안에서만 탐색
+      const fullClean = cleanNoise(targetLines.join(' '));
       const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
       if (directPob) {
         return `사서함 ${directPob[1].trim()}`;
       }
+
+      // 0순위: '진해구' 구문 뒤에서부터 시작하는 주소 조합 (보낸 분/상단 노이즈 회피)
+      const jinhaeIdx = fullClean.lastIndexOf('진해구');
+      if (jinhaeIdx !== -1) {
+        const afterJinhae = fullClean.slice(jinhaeIdx).trim();
+        const afterRoad = afterJinhae.match(
+          /진해구\s+([가-힣0-9]+(대로|로|길)\s*\d+(?:-\d+)?(?:\s*사서함\s*\d+(?:-\d+)*호?)?(?:\s+[가-힣A-Za-z0-9()]+){0,4})/
+        );
+        if (afterRoad) return stripRegionPrefix(cutAtAddressEnd(afterRoad[1].trim()));
+
+        const afterJibun = afterJinhae.match(
+          /진해구\s+([가-힣0-9]+(읍|면|동|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s*사서함\s*\d+(?:-\d+)*호?)?(?:\s+[가-힣A-Za-z0-9()]+){0,4})/
+        );
+        if (afterJibun) return stripRegionPrefix(cutAtAddressEnd(afterJibun[1].trim()));
+
+        const afterUnit = afterJinhae.match(/진해구\s+(.{2,60})/);
+        if (afterUnit) return stripRegionPrefix(cutAtAddressEnd(afterUnit[1].trim()));
+      }
+
+      // 1순위: 도로명 + 번호 + (사서함/건물명/동·호수) 직접 추출 (시·도·구 생략 촬영 대응)
+      const directRoadMatches = [
+        ...fullClean.matchAll(/([가-힣0-9]+(?:대로|로|길)\s*\d+(?:-\d+)?(?:\s*사서함\s*\d+(?:-\d+)*호?)?(?:\s+[가-힣A-Za-z0-9()]+){0,4})/g)
+      ];
+      if (directRoadMatches.length > 0) {
+        const picked = directRoadMatches[directRoadMatches.length - 1][1].trim();
+        return stripRegionPrefix(cutAtAddressEnd(picked));
+      }
+
+      // 2순위: 구 주소(지번) - 도·시·구 없이 동/읍/면/리 이하 번지 + 건물명 + 동·호수만 직접 추출
+      const directJibunMatches = [
+        ...fullClean.matchAll(/([가-힣0-9]+(?:읍|면|동|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+){0,4})/g)
+      ];
+      if (directJibunMatches.length > 0) {
+        const picked = directJibunMatches[directJibunMatches.length - 1][1].trim();
+        return stripRegionPrefix(cutAtAddressEnd(picked));
+      }
+
+      // 3순위: 전체 정규식 폴백
+      const allRoad = [...fullClean.matchAll(new RegExp(roadRegex.source, 'g'))];
+      if (allRoad.length > 0) return stripRegionPrefix(cutAtAddressEnd(allRoad[allRoad.length - 1][0].trim()));
+
+      const allJibun = [...fullClean.matchAll(new RegExp(jibunRegex.source, 'g'))];
+      if (allJibun.length > 0) return stripRegionPrefix(cutAtAddressEnd(allJibun[allJibun.length - 1][0].trim()));
+
+      // 4순위: 사서함/부대명이 포함된 줄이라도 살려서 반환
+      const unitLine = targetLines.find((l) => /(사서함|사령부|보급소|부대)/.test(l));
+      if (unitLine) return stripRegionPrefix(cutAtAddressEnd(cleanNoise(unitLine).slice(0, 80)));
+
+      return stripRegionPrefix(cutAtAddressEnd(cleanNoise(fullClean).slice(0, 80)));
+    }
 
       // 0순위: 도로명 + 번호 + (사서함/건물명/동·호수)만 직접 추출 (시·도·구 생략 촬영 대응)
       const directRoadMatches = [
@@ -577,6 +647,10 @@
     }
 
     function initMap() {
+      if (typeof L === 'undefined') {
+        showToast('지도를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error');
+        return;
+      }
       state.map = L.map('map', { zoomControl: true, attributionControl: true }).setView(JINHAE_CENTER, 14);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -890,6 +964,11 @@
       document.getElementById('batchFileInput').addEventListener('change', async (e) => {
         const files = Array.from(e.target.files || []);
         if (!files.length) return;
+        if (typeof Tesseract === 'undefined') {
+          showToast('OCR 엔진을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.', 'error');
+          e.target.value = '';
+          return;
+        }
         const pEl = document.getElementById('ocrProgressText');
         if (!state.folders[state.date]) state.folders[state.date] = [];
         for (let i = 0; i < files.length; i++) {
