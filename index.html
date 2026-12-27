@@ -69,7 +69,7 @@
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:04
+          12/27 11:11
         </span>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
@@ -217,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:04';
+    const APP_VERSION = '12/27 11:11';
 
     function getTodayStr() {
       const d = new Date();
@@ -366,27 +366,27 @@
       } catch (e) {
         console.warn('카카오 지오코딩 오류:', e);
         return null;
-      }
-    }
-
-    // 이진화 제거: 원본 이미지 그대로 전달 (고해상도일 때만 1600px로 가볍게 축소)
+    // 이진화 제거: 우체국 기표지 '받는 분' 영역만 크롭 + 가볍게 리사이즈하여 Tesseract에 전달
     async function preprocessImageForOCR(file) {
       return new Promise((resolve) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
           URL.revokeObjectURL(url);
-          const maxW = 1600;
-          if (img.width <= maxW) {
-            resolve(file);
-            return;
-          }
+          // 세로 사진(택배 기표지) 기준: 보낸 분(위쪽)과 등기번호/바코드(아래쪽), 좌측 노이즈를 제외
+          const cropX = Math.round(img.width * 0.14);
+          const cropY = Math.round(img.height * 0.41);
+          const cropW = Math.round(img.width * 0.82);
+          const cropH = Math.round(img.height * 0.23);
+
+          const maxW = 1400;
+          const scale = cropW > maxW ? (maxW / cropW) : 1;
+
           const canvas = document.createElement('canvas');
-          const scale = maxW / img.width;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
+          canvas.width = Math.max(1, Math.round(cropW * scale));
+          canvas.height = Math.max(1, Math.round(cropH * scale));
           const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, canvas.width, canvas.height);
           resolve(canvas);
         };
         img.onerror = () => {
@@ -476,9 +476,11 @@
         return `사서함 ${directPob[1].trim()}`;
       }
 
-      const jinhaeIdx = fullClean.lastIndexOf('진해구');
-      const baseText = jinhaeIdx !== -1
-        ? fullClean.slice(jinhaeIdx + 3).trim()
+      // 시·도 시작 지점이 여러 개(위: 보낸 분, 아래: 받는 분)면 항상 마지막(아래쪽) 주소를 우선 선택
+      const sidoPattern = /(?:경상남도|경남|부산광역시|부산|서울특별시|서울|대구광역시|대구|인천광역시|인천|광주광역시|광주|대전광역시|대전|울산광역시|울산|세종특별자치시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|제주특별자치도|제주)\s+[가-힣0-9]+(?:시|군|구)/g;
+      const sidoMatches = [...fullClean.matchAll(sidoPattern)];
+      const baseText = sidoMatches.length > 0
+        ? fullClean.slice(sidoMatches[sidoMatches.length - 1].index).trim()
         : fullClean;
 
       const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
