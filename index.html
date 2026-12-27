@@ -67,7 +67,7 @@
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:28
+          12/27 11:38
         </span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
@@ -217,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:28';
+    const APP_VERSION = '12/27 11:38';
 
     function getTodayStr() {
       const d = new Date();
@@ -387,35 +387,51 @@
 
           try {
             const imgData = fctx.getImageData(0, 0, w, h).data;
-            // 빨간색 선 또는 파란색(청색) 선 모두 검출
-            const isBorderLinePixel = (r, g, b) => {
-              const isRed = r > 130 && r > g * 1.32 && r > b * 1.32;
-              const isBlue = b > 120 && b > r * 1.25 && b > g * 1.1;
-              return isRed || isBlue;
-            };
+            // 진한 빨간색 테두리선 또는 진한 파란색 테두리선 검출 (연한 파란 배경 제외)
+            const isRedBorder = (r, g, b) => r > 140 && r > g * 1.38 && r > b * 1.38;
+            const isBlueBorder = (r, g, b) => b > 145 && r < 115 && b > r * 1.75 && b > g * 1.15;
 
-            // 1) 행(가로)별 빨간/파란 픽셀 비율 계산 -> 가로 테두리선 위치 검출
-            const rowRed = new Float32Array(h);
+            // 파란 기표지 여부 판별 (화면 내 파란 픽셀 비율)
+            let blueCount = 0;
+            let sampleTotal = 0;
+            for (let y = 0; y < h; y += 4) {
+              for (let x = 0; x < w; x += 4) {
+                const idx = (y * w + x) * 4;
+                sampleTotal++;
+                if (imgData[idx + 2] > imgData[idx] * 1.2 && imgData[idx + 2] > 110) blueCount++;
+              }
+            }
+            const isBlueLabel = (blueCount / Math.max(1, sampleTotal)) > 0.22;
+            const isBorderLinePixel = (r, g, b) => isRedBorder(r, g, b) || (isBlueLabel && isBlueBorder(r, g, b));
+
+            // 1) 행(가로)별 테두리선 비율 계산 (얇은 선만 후보로 채택)
+            const rowRatio = new Float32Array(h);
             for (let y = 0; y < h; y++) {
               let cnt = 0;
               for (let x = 0; x < w; x += 2) {
                 const idx = (y * w + x) * 4;
                 if (isBorderLinePixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
               }
-              rowRed[y] = cnt / (w / 2);
+              rowRatio[y] = cnt / (w / 2);
             }
 
             const hLines = [];
             let inLine = false, startY = 0;
+            const maxLineThickness = Math.max(6, Math.round(h * 0.035));
             for (let y = 0; y < h; y++) {
-              if (rowRed[y] > 0.28) {
+              if (rowRatio[y] > 0.30) {
                 if (!inLine) { inLine = true; startY = y; }
               } else if (inLine) {
                 inLine = false;
-                hLines.push(Math.round((startY + y) / 2));
+                const thickness = y - startY;
+                if (thickness <= maxLineThickness) {
+                  hLines.push(Math.round((startY + y) / 2));
+                }
               }
             }
-            if (inLine) hLines.push(Math.round((startY + h) / 2));
+            if (inLine && (h - startY) <= maxLineThickness) {
+              hLines.push(Math.round((startY + h) / 2));
+            }
 
             // 가까운 선 병합
             const mergedH = [];
@@ -433,17 +449,17 @@
               }
             }
 
-            // 우체국 기표지 구조: 상단 분류코드 -> 보낸 분 -> 받는 분 -> 바코드
+            // 파란 기표지는 보통 상단(보낸 분) + 중단(받는 분) + 하단(등기번호/바코드) 구조
             let targetBand = null;
             if (bands.length >= 3) {
-              targetBand = bands[2];
+              targetBand = isBlueLabel ? bands[1] : bands[2];
             } else if (bands.length === 2) {
               targetBand = bands[1];
             }
 
             if (targetBand) {
-              // 3) 해당 칸 내부에서 왼쪽/오른쪽 빨간 세로선 검출
-              const colRed = new Float32Array(w);
+              // 3) 해당 칸 내부에서 왼쪽/오른쪽 세로 테두리선 검출
+              const colRatio = new Float32Array(w);
               const scanY1 = Math.max(0, targetBand.y1 + 4);
               const scanY2 = Math.min(h, targetBand.y2 - 4);
               const scanH = Math.max(1, scanY2 - scanY1);
@@ -453,19 +469,19 @@
                   const idx = (y * w + x) * 4;
                   if (isBorderLinePixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
                 }
-                colRed[x] = cnt / (scanH / 2);
+                colRatio[x] = cnt / (scanH / 2);
               }
 
-              let leftX = Math.round(w * 0.14);
-              for (let x = Math.round(w * 0.04); x < Math.round(w * 0.28); x++) {
-                if (colRed[x] > 0.35) {
-                  leftX = x + Math.round(w * 0.015);
+              let leftX = Math.round(w * 0.16);
+              for (let x = Math.round(w * 0.04); x < Math.round(w * 0.34); x++) {
+                if (colRatio[x] > 0.35) {
+                  leftX = x + Math.round(w * 0.02);
                   break;
                 }
               }
               let rightX = Math.round(w * 0.96);
               for (let x = w - 1; x > Math.round(w * 0.78); x--) {
-                if (colRed[x] > 0.35) {
+                if (colRatio[x] > 0.35) {
                   rightX = x - Math.round(w * 0.01);
                   break;
                 }
