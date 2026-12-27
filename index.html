@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>주소 스캐너 · 일괄 핀보드 v14</title>
+  <title>주소 스캐너 · 일괄 핀보드 v13</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -208,41 +208,16 @@
       </div>
     </div>
 
-    <!-- OCR/수동 주소 확인 모달 -->
-    <div id="addressReviewModal" class="fixed inset-0 bg-slate-900/70 z-[70] hidden items-center justify-center p-3">
-      <div class="bg-white w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-4 shadow-2xl space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-extrabold text-slate-900">받는 분 주소 확인</h3>
-          <span class="text-[10px] text-slate-500">핀 저장 전 확인</span>
-        </div>
-        <p class="text-[11px] text-slate-500">지도에 사용할 주소와 배달할 때 볼 상세 위치를 나눠 저장합니다. OCR 결과를 꼭 확인해 주세요.</p>
-        <label class="block text-xs font-bold text-slate-700">지도 검색용 주소</label>
-        <input id="reviewMapAddress" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" placeholder="예: 경남 창원시 진해구 석동 90-1" />
-        <label class="block text-xs font-bold text-slate-700">배달 상세정보 (아파트·동·호수)</label>
-        <input id="reviewDetail" class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm" placeholder="예: 주공아파트 103동 104호" />
-        <div class="flex items-center justify-between gap-2">
-          <label class="text-xs font-bold text-slate-700">카카오 검색 결과</label>
-          <button id="btnSearchReviewAddress" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold">주소 위치 검색</button>
-        </div>
-        <p id="reviewSearchStatus" class="text-[11px] text-slate-500">주소를 검색한 뒤 맞는 위치를 선택하세요.</p>
-        <div id="reviewCandidates" class="space-y-1.5"></div>
-        <div class="grid grid-cols-2 gap-2 pt-1">
-          <button id="btnCancelReview" type="button" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">건너뛰기</button>
-          <button id="btnConfirmReview" type="button" class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">확인 후 핀 저장</button>
-        </div>
-      </div>
-    </div>
-
     <!-- 토스트 -->
-    <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[80] pointer-events-none"></div>
+    <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
   </div>
 
   <script>
-    const STORAGE_KEY = 'pinboard_v13_data'; // 기존 데이터 호환 유지
+    const STORAGE_KEY = 'pinboard_v13_data';
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = 'v14 · 주소 확인 기능';
+    const APP_VERSION = '12/27 10:32';
 
     function getTodayStr() {
       const d = new Date();
@@ -332,43 +307,66 @@
       showToast('복사되었습니다!', 'success');
     }
 
-    async function searchKakaoCandidates(address) {
-      const headers = { Authorization: `KakaoAK ${getKakaoKey()}` };
-      const q = String(address || '').trim();
-      if (!q) return [];
-      const searchQuery = /(창원시|진해구|경남|경상남도)/.test(q) ? q : `경상남도 창원시 진해구 ${q}`;
-      const queries = [searchQuery];
-      const core = q.replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
-        .replace(/\s*(?:지하\s*)?\d+\s*층(?:\s*\d+\s*호)?/g, ' ')
-        .replace(/\s*\d+\s*호/g, ' ').replace(/\s+/g, ' ').trim();
-      if (core && core !== searchQuery) queries.push(core);
-      const results = [];
-      const seen = new Set();
-      for (const query of queries) {
-        for (const type of ['address', 'keyword']) {
-          try {
-            const endpoint = type === 'address' ? 'address.json' : 'keyword.json';
-            const url = `https://dapi.kakao.com/v2/local/search/${endpoint}?size=5&query=${encodeURIComponent(query)}`;
-            const res = await fetch(url, { headers });
-            if (!res.ok) continue;
-            const data = await res.json();
-            for (const d of (data.documents || [])) {
-              const lat = parseFloat(d.y), lng = parseFloat(d.x);
-              if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-              const key = `${lat.toFixed(6)},${lng.toFixed(6)}`;
-              if (seen.has(key)) continue;
-              seen.add(key);
-              results.push({ lat, lng, name: d.place_name || d.address_name || d.road_address?.address_name || '검색 결과', address: d.address_name || d.road_address?.address_name || '', roadAddress: d.road_address?.address_name || '', category: d.category_name || '' });
-            }
-          } catch (e) { console.warn('카카오 주소 검색 오류:', e); }
-        }
-      }
-      return results;
-    }
-
     async function geocodeWithKakao(address) {
-      const results = await searchKakaoCandidates(address);
-      return results[0] || null;
+      const headers = { Authorization: `KakaoAK ${getKakaoKey()}` };
+      const rawClean = address.trim();
+      const clean = /(창원시|진해구|경남|경상남도)/.test(rawClean)
+        ? rawClean
+        : `경상남도 창원시 진해구 ${rawClean}`;
+      const core = clean
+        .replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
+        .replace(/\s*(?:지하\s*)?\d+\s*층(?:\s*\d+\s*호)?/g, ' ')
+        .replace(/\s*\d+\s*호/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const isPob = /사서함/.test(clean);
+      const unitKeyword = isPob
+        ? clean
+            .replace(/사서함\s*[\d-]+(?:호)?/g, ' ')
+            .replace(/(?:공병\s*\*?\s*)?귀하/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+        : '';
+
+      const orgKeyword = (() => {
+        const m = clean.match(/([가-힣A-Za-z0-9()]+(?:사령부|보급소|부대|학교|아파트|빌라|오피스텔))/);
+        return m ? `경상남도 창원시 진해구 ${m[1]}` : '';
+      })();
+
+      const searchAddr = async (q) => {
+        if (!q) return null;
+        const url = `https://dapi.kakao.com/v2/local/search/address.json?size=1&query=${encodeURIComponent(q)}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const doc = data.documents && data.documents[0];
+        return doc ? { lat: parseFloat(doc.y), lng: parseFloat(doc.x) } : null;
+      };
+
+      const searchKeyword = async (q) => {
+        if (!q) return null;
+        const url = `https://dapi.kakao.com/v2/local/search/keyword.json?size=1&query=${encodeURIComponent(q)}`;
+        const res = await fetch(url, { headers });
+        if (!res.ok) return null;
+        const data = await res.json();
+        const doc = data.documents && data.documents[0];
+        return doc ? { lat: parseFloat(doc.y), lng: parseFloat(doc.x) } : null;
+      };
+
+      try {
+        return (
+          (await searchAddr(clean)) ||
+          (core !== clean ? await searchAddr(core) : null) ||
+          (unitKeyword ? await searchKeyword(unitKeyword) : null) ||
+          (orgKeyword ? await searchKeyword(orgKeyword) : null) ||
+          (core !== clean ? await searchKeyword(core) : null) ||
+          (await searchKeyword(clean))
+        );
+      } catch (e) {
+        console.warn('카카오 지오코딩 오류:', e);
+        return null;
+      }
     }
 
     // OCR 전처리: 1500px 상한 + 적응형 이진화(작은 번지·반사광 인식률 강화)
@@ -438,93 +436,101 @@
     }
 
     function extractReceiverAddress(raw) {
-      if (!raw) return { mapAddress: '', detail: '', fullAddress: '' };
-      const lines = raw.replace(/\r/g, '\n').split('\n')
-        .map(l => l.replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
-      const recvIdx = lines.findIndex(l => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
-      const sendIdx = lines.findIndex(l => /보\s*내\s는\s*분|보\s*낸\s*분|발\s*신\s*인/.test(l));
-      let block = lines;
-      if (recvIdx >= 0) {
-        // 수취인 표식부터 다음 발신인 표식 전까지 사용. 발신인이 위에 있으면 수취인 표식 이후를 사용.
-        block = sendIdx > recvIdx ? lines.slice(recvIdx + 1, sendIdx) : lines.slice(recvIdx + 1);
-      } else if (sendIdx >= 0) {
-        block = lines.slice(0, sendIdx);
-      }
-      const noise = /전화|연락처|등기번호|운송장번호|바코드|신청\s*및\s*배달안내|1588|주문인|계약요금|보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|수령인/;
-      const cleaned = block.filter(l => !noise.test(l) && !/(?:010|050\d|0\d{1,2})[-\s)]*\d{3,4}[-\s*]*\d{4}/.test(l) && !/^\d{5}$/.test(l))
-        .map(l => l.replace(/\b\d{5}\b/g, ' ').replace(/(?:010|050\d|0\d{1,2})[-\s)]*\d{3,4}[-\s*]*\d{0,4}/g, ' ').replace(/\s+/g, ' ').trim())
+      if (!raw) return '';
+
+      const cutAtAddressEnd = (text) => {
+        if (!text) return '';
+        const stopPatterns = [
+          /\b(?:T|M|TEL|HP)\s*[:：]/i,
+          /(?:0\d{1,2}|050\d)[-\s)]*\d{2,4}[-\s*]*\d{0,4}/,
+          /\*{2,}/,
+          /등기번호|운송장번호|바코드|접수국|신청\s*및\s*배달안내|1588-\d+|주문인|고객\s*주문처|계약요금/,
+          /(?:귀하|공병\s*\*?\s*귀하|수령인|받는\s*분|보내는\s*분|보낸\s*분|님)(?=\s|$)/,
+          /\b\d{5}\b/,
+          /\s*\([^)]*(?:동|호|층|귀하|연락처|임시)[^)]*\)/,
+        ];
+
+        let cutIdx = text.length;
+        for (const re of stopPatterns) {
+          const m = text.match(re);
+          if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) {
+            cutIdx = m.index;
+          }
+        }
+
+        let trimmed = text.slice(0, cutIdx).trim();
+
+        const pobEnd = trimmed.match(/^(.*?\b사서함\s*\d+(?:-\d+)*(?:\s*호)?)/);
+        if (pobEnd) {
+          return pobEnd[1].replace(/[,·/|\s]+$/g, '').trim();
+        }
+
+        trimmed = trimmed.replace(/(\b\d+(?:-\d+)?\s*(?:동|호|층))(?:\s+[가-힣]{2,4}(?:\s*\*?\s*귀하)?|\s+임시.*)?$/, '$1');
+
+        return trimmed.replace(/[,·/|\s]+$/g, '').trim();
+      };
+
+      const lines = raw
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .map((l) => l.replace(/\s+/g, ' ').trim())
         .filter(Boolean);
-      let text = cleaned.join(' ').replace(/[·,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
-      // 시·도·구 정보를 보존해 다른 지역 주소도 잘못된 기본 지역으로 검색하지 않도록 합니다.
-      // 우편번호·수취인 이름 등 주소와 무관한 꼬리 제거
-      text = text.replace(/\s+(?:귀하|님|수취인|받는분).*$/g, '').trim();
-      if (!text || text.length < 5) return { mapAddress: '', detail: '', fullAddress: '' };
 
-      // 법정동 + 번지까지를 지도 검색용으로 분리하고, 건물명/동·호수는 배달 상세로 분리
-      const normalized = text.replace(/(\d+)\s*[-–]\s*(\d+)/g, '$1-$2');
-      const parcel = normalized.match(/^(.+?(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?)(?:\s+(.*))?$/);
-      let mapAddress = '', detail = '';
-      if (parcel) {
-        mapAddress = parcel[1].trim();
-        detail = (parcel[2] || '').trim();
-      } else {
-        const road = normalized.match(/^(.+?(?:로|길)\s*\d+(?:-\d+)?)(?:\s+(.*))?$/);
-        if (road) { mapAddress = road[1].trim(); detail = (road[2] || '').trim(); }
-        else { mapAddress = normalized; detail = ''; }
+      const cleanNoise = (s) => s
+        .replace(/(?:0\d{1,2}|050\d)[-\s)]?\d{3,4}[-\s*]*\d{0,4}/g, ' ')
+        .replace(/\b\d{5}\b/g, ' ')
+        .replace(/등기번호[:\s]*[\d-]+/g, ' ')
+        .replace(/부\s*4\s*창원\s*M?\s*619\s*진해/gi, ' ')
+        .replace(/(보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|신청\s*및\s*배달안내|1588-\d+|귀하)/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const recvLineIdx = lines.findIndex((l) => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
+      const sendLineIdx = lines.findIndex((l) => /보\s*낸\s*분|보\s*내\s*는\s*분|발\s*신\s*인/.test(l));
+      let targetLines = lines;
+
+      if (recvLineIdx !== -1 && sendLineIdx !== -1) {
+        targetLines = sendLineIdx < recvLineIdx ? lines.slice(recvLineIdx) : lines.slice(recvLineIdx, sendLineIdx);
+      } else if (recvLineIdx !== -1) {
+        targetLines = lines.slice(recvLineIdx);
+      } else if (sendLineIdx !== -1) {
+        targetLines = sendLineIdx >= 2 ? lines.slice(0, sendLineIdx) : lines.slice(sendLineIdx + 2);
       }
-      // 지역 접두사는 OCR이 잘라낸 경우에도 카카오 검색에서 쓸 수 있게 별도 처리 시 보완
-      const fullAddress = [mapAddress, detail].filter(Boolean).join(' ').trim();
-      return { mapAddress, detail, fullAddress };
-    }
 
-    function splitManualAddress(raw) {
-      const m = String(raw).match(/^(.+?(?:동|읍|면|리)\s*\d+(?:-\d+)?)(?:\s+(.*))?$/);
-      return m ? { mapAddress: m[1].trim(), detail: (m[2] || '').trim(), fullAddress: raw } : { mapAddress: raw, detail: '', fullAddress: raw };
-    }
+      const stripRegionPrefix = (addr) => addr
+        .replace(/^(?:경상남도|경남)\s*/g, '')
+        .replace(/^창원시\s*/g, '')
+        .replace(/^진해구\s*/g, '')
+        .trim();
 
-    let reviewResolver = null;
-    let selectedReviewCandidate = null;
-    async function reviewAddress(parsed, sourceLabel = '') {
-      const modal = document.getElementById('addressReviewModal');
-      const mapInput = document.getElementById('reviewMapAddress');
-      const detailInput = document.getElementById('reviewDetail');
-      const status = document.getElementById('reviewSearchStatus');
-      const candidates = document.getElementById('reviewCandidates');
-      const initial = parsed || { mapAddress: '', detail: '', fullAddress: '' };
-      mapInput.value = initial.mapAddress || initial.fullAddress || '';
-      detailInput.value = initial.detail || '';
-      status.textContent = sourceLabel ? `${sourceLabel} · 주소를 확인하고 저장하세요.` : '주소를 검색한 뒤 맞는 위치를 선택하세요.';
-      candidates.innerHTML = '';
-      selectedReviewCandidate = null;
-      modal.classList.remove('hidden'); modal.classList.add('flex');
-      return new Promise(resolve => { reviewResolver = resolve; });
-    }
+      const fullClean = cleanNoise(targetLines.join(' '))
+        .replace(/([0-9]+)\s*[<>{}\[\]]\s*([0-9]+)/g, '$1-$2')
+        .replace(/[.·,;:、"'`~^|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
 
-    function closeReview(result) {
-      const modal = document.getElementById('addressReviewModal');
-      modal.classList.add('hidden'); modal.classList.remove('flex');
-      if (reviewResolver) { reviewResolver(result); reviewResolver = null; }
-    }
+      const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
+      if (directPob) {
+        return `사서함 ${directPob[1].trim()}`;
+      }
 
-    function saveReviewedItem(result) {
-      if (!state.folders[state.date]) state.folders[state.date] = [];
-      const full = [result.mapAddress, result.detail].filter(Boolean).join(' ').trim();
-      state.folders[state.date].push({ id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-        address: full, mapAddress: result.mapAddress, detail: result.detail, done: false,
-        lat: result.coords ? result.coords.lat : null, lng: result.coords ? result.coords.lng : null });
-      saveData();
-    }
+      const jinhaeIdx = fullClean.lastIndexOf('진해구');
+      const baseText = jinhaeIdx !== -1
+        ? fullClean.slice(jinhaeIdx + 3).trim()
+        : fullClean;
 
-    window.editOne = async (id) => {
-      const item = getItems().find(x => x.id === id); if (!item) return;
-      const parsed = { mapAddress: item.mapAddress || item.address || '', detail: item.detail || '', fullAddress: item.address || '' };
-      const result = await reviewAddress(parsed, '저장된 주소 수정');
-      if (!result) return;
-      item.mapAddress = result.mapAddress; item.detail = result.detail;
-      item.address = [result.mapAddress, result.detail].filter(Boolean).join(' ').trim();
-      item.lat = result.coords ? result.coords.lat : null; item.lng = result.coords ? result.coords.lng : null;
-      saveData(); renderAll(false); showToast('주소를 수정했습니다.', 'success');
-    };
+      const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
+      if (hasBuilding) {
+        const bldgMatch = baseText.match(
+          /([가-힣0-9]+(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+)*?(?:아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)(?:\s*\d+\s*동)?(?:\s*\d+\s*호)?)/
+        );
+        if (bldgMatch) {
+          return bldgMatch[1].replace(/\s+/g, ' ').trim();
+        }
+      }
+
+      return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
+    }
 
     function renderBuildBadge() {
       const badge = document.getElementById('buildTimeBadge');
@@ -563,7 +569,7 @@
           iconAnchor: [15, 15],
         });
         const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
-        marker.bindPopup(`<strong>${num}. ${escapeHtml(fullAddress)}</strong>`);
+        marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
         state.markerMap[item.id] = marker;
         coords.push([item.lat, item.lng]);
       });
@@ -596,9 +602,7 @@
       } else {
         container.innerHTML = items.map((item, idx) => {
           const num = idx + 1;
-          const fullAddress = item.address || [item.mapAddress, item.detail].filter(Boolean).join(" ");
-          const searchAddress = item.mapAddress || fullAddress;
-          const enc = encodeURIComponent(searchAddress);
+          const enc = encodeURIComponent(item.address);
           const webUrl = `https://map.kakao.com/link/search/${enc}`;
           const appUrl = `kakaomap://search?q=${enc}`;
           const missing = item.lat == null || item.lng == null;
@@ -612,7 +616,7 @@
                 </span>
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-extrabold leading-snug ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">
-                    ${escapeHtml(fullAddress)}
+                    ${escapeHtml(item.address)}
                   </p>
                   ${missing ? `<span class="inline-block mt-1 text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인 · 일괄 갱신 필요</span>` : ''}
                 </div>
@@ -620,11 +624,10 @@
                   ${item.done ? '완료' : '대기'}
                 </button>
               </div>
-              <div class="grid grid-cols-5 gap-1.5">
+              <div class="grid grid-cols-4 gap-1.5">
                 <button type="button" onclick="window.copyOne('${item.id}')" class="py-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-extrabold">원터치 복사</button>
                 <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-2 rounded-xl bg-[#FEE500] text-[#191919] text-[11px] font-extrabold text-center">카카오 웹</a>
                 <a href="${appUrl}" class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold text-center">카카오 앱</a>
-                <button type="button" onclick="window.editOne('${item.id}')" class="py-2 rounded-xl bg-indigo-50 text-indigo-700 text-[11px] font-extrabold">수정</button>
                 <button type="button" onclick="window.deleteOne('${item.id}')" class="py-2 rounded-xl bg-red-50 text-red-600 text-[11px] font-extrabold">삭제</button>
               </div>
             </div>
@@ -728,7 +731,7 @@
     };
     window.copyOne = (id) => {
       const it = getItems().find((x) => x.id === id);
-      if (it) copyText(it.address || [it.mapAddress, it.detail].filter(Boolean).join(" "));
+      if (it) copyText(it.address);
     };
     window.focusPin = (id) => {
       const it = getItems().find((x) => x.id === id);
@@ -750,8 +753,7 @@
       showToast(`카카오 API로 ${targets.length}건 좌표 갱신 중...`);
       let ok = 0;
       for (const item of targets) {
-        const candidates = await searchKakaoCandidates(item.mapAddress || item.address);
-        const coords = candidates.length === 1 ? candidates[0] : null;
+        const coords = await geocodeWithKakao(item.address);
         if (coords) {
           item.lat = coords.lat;
           item.lng = coords.lng;
@@ -781,6 +783,9 @@
       initMap();
       renderAll(true);
 
+      if (getItems().some((i) => i.lat == null)) {
+        refreshMissingCoords();
+      }
 
       document.getElementById('datePicker').addEventListener('change', (e) => {
         if (!e.target.value) return;
@@ -814,56 +819,31 @@
         );
       });
 
-      document.getElementById('btnSearchReviewAddress').addEventListener('click', async () => {
-        const q = document.getElementById('reviewMapAddress').value.trim();
-        const status = document.getElementById('reviewSearchStatus');
-        const box = document.getElementById('reviewCandidates');
-        if (!q) return showToast('지도 검색용 주소를 입력해 주세요.', 'error');
-        status.textContent = '카카오 지도에서 검색 중...'; box.innerHTML = ''; selectedReviewCandidate = null;
-        const found = await searchKakaoCandidates(q);
-        if (!found.length) { status.textContent = '검색 결과가 없습니다. 주소를 수정해 다시 검색해 주세요.'; return; }
-        status.textContent = `${found.length}개 결과 중 정확한 위치를 선택하세요.`;
-        found.slice(0, 8).forEach((c, idx) => {
-          const label = [c.name, c.roadAddress || c.address, c.category].filter(Boolean).join(' · ');
-          const btn = document.createElement('button'); btn.type = 'button';
-          btn.className = 'w-full text-left border border-slate-200 rounded-xl p-2.5 text-xs hover:bg-blue-50';
-          btn.innerHTML = `<span class="font-extrabold">${idx + 1}. ${escapeHtml(c.name)}</span><span class="block text-slate-500 mt-1">${escapeHtml(c.roadAddress || c.address || '주소 정보 없음')}</span>`;
-          btn.addEventListener('click', () => {
-            selectedReviewCandidate = c;
-            box.querySelectorAll('button').forEach(b => b.classList.remove('border-blue-500','bg-blue-50'));
-            btn.classList.add('border-blue-500','bg-blue-50');
-            status.textContent = '선택한 위치가 저장될 예정입니다.';
-          });
-          box.appendChild(btn);
-        });
-        if (found.length === 1) { selectedReviewCandidate = found[0]; box.firstChild?.classList.add('border-blue-500','bg-blue-50'); }
-      });
-      document.getElementById('btnConfirmReview').addEventListener('click', () => {
-        const mapAddress = document.getElementById('reviewMapAddress').value.trim();
-        const detail = document.getElementById('reviewDetail').value.trim();
-        if (!mapAddress) return showToast('지도 검색용 주소를 입력해 주세요.', 'error');
-        closeReview({ mapAddress, detail, coords: selectedReviewCandidate ? { lat: selectedReviewCandidate.lat, lng: selectedReviewCandidate.lng } : null });
-      });
-      document.getElementById('btnCancelReview').addEventListener('click', () => closeReview(null));
-
       document.getElementById('btnRegeocodeAll').addEventListener('click', refreshMissingCoords);
       document.getElementById('btnCopyAll').addEventListener('click', () => {
         const items = getItems();
         if (!items.length) return showToast('복사할 주소가 없습니다.', 'error');
-        copyText(items.map((it, i) => `${i + 1}. ${it.address || [it.mapAddress, it.detail].filter(Boolean).join(" ")}`).join('\n'));
+        copyText(items.map((it, i) => `${i + 1}. ${it.address}`).join('\n'));
       });
 
       document.getElementById('btnAddManual').addEventListener('click', async () => {
         const input = document.getElementById('manualAddrInput');
-        const parsed = extractReceiverAddress(input.value.trim());
-        const raw = input.value.trim();
-        if (!raw) return showToast('주소를 입력해 주세요.', 'error');
-        const initial = parsed.mapAddress ? parsed : splitManualAddress(raw);
-        const result = await reviewAddress(initial, '직접 입력 주소');
-        if (!result) return;
-        saveReviewedItem(result);
+        const addr = input.value.trim();
+        if (!addr) return showToast('주소를 입력해 주세요.', 'error');
+        const coords = await geocodeWithKakao(addr);
+        if (!state.folders[state.date]) state.folders[state.date] = [];
+        state.folders[state.date].push({
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+          address: addr,
+          done: false,
+          lat: coords ? coords.lat : null,
+          lng: coords ? coords.lng : null,
+        });
+        saveData();
         input.value = '';
-        switchTab('list'); renderAll(true);
+        switchTab('list');
+        renderAll(true);
+        showToast(coords ? '정확한 위치에 핀이 추가되었습니다!' : '추가됨 (좌표 미확인)', coords ? 'success' : 'error');
       });
 
       document.getElementById('batchFileInput').addEventListener('change', async (e) => {
@@ -885,14 +865,23 @@
             });
             const rawText = res.data.text || '';
             let extracted = extractReceiverAddress(rawText);
-            if (!extracted.fullAddress || extracted.fullAddress.length < 7) {
+
+            if (!extracted || extracted.length < 8) {
               const fallbackRes = await Tesseract.recognize(files[i], 'kor');
               const fallbackExtracted = extractReceiverAddress(fallbackRes.data.text || '');
-              if (fallbackExtracted.fullAddress.length > extracted.fullAddress.length) extracted = fallbackExtracted;
+              if (fallbackExtracted.length > extracted.length) extracted = fallbackExtracted;
             }
-            if (!extracted.fullAddress) extracted = { mapAddress: '', detail: '', fullAddress: `[확인필요] ${files[i].name}` };
-            const reviewed = await reviewAddress(extracted, `${i + 1}/${files.length}장 · ${files[i].name}`);
-            if (reviewed) saveReviewedItem(reviewed);
+
+            const finalAddr = extracted || `[확인필요] ${files[i].name}`;
+            const isPobOnly = /사서함/.test(finalAddr);
+            const coords = (extracted && !isPobOnly) ? await geocodeWithKakao(extracted) : null;
+            state.folders[state.date].push({
+              id: String(Date.now() + i),
+              address: finalAddr,
+              done: false,
+              lat: coords ? coords.lat : null,
+              lng: coords ? coords.lng : null,
+            });
           } catch (err) {
             state.folders[state.date].push({
               id: String(Date.now() + i),
