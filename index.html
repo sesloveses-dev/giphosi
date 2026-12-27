@@ -507,13 +507,28 @@
         .replace(/^진해구\s*/g, '')
         .trim();
 
-      // 0순위: 도로명 + 번호 + (사서함/건물명/동·호수)만 직접 추출 (시·도·구 생략 촬영 대응)
+      // [최우선] '사서함'이 나오면 뒤의 내용은 더 이상 읽지 않고 '사서함 번호'까지만 즉시 반환
       const fullClean = cleanNoise(lines.join(' '));
+      const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
+      if (directPob) {
+        return `사서함 ${directPob[1].trim()}`;
+      }
+
+      // 0순위: 도로명 + 번호 + (사서함/건물명/동·호수)만 직접 추출 (시·도·구 생략 촬영 대응)
       const directRoadMatches = [
         ...fullClean.matchAll(/([가-힣0-9]+(?:대로|로|길)\s*\d+(?:-\d+)?(?:\s*사서함\s*\d+(?:-\d+)*호?)?(?:\s+[가-힣A-Za-z0-9()]+){0,4})/g)
       ];
       if (directRoadMatches.length > 0) {
         const picked = directRoadMatches[directRoadMatches.length - 1][1].trim();
+        return stripRegionPrefix(cutAtAddressEnd(picked));
+      }
+
+      // 0-0.5순위: 구 주소(지번) - 도·시·구 없이 동/읍/면/리 이하 번지 + 건물명 + 동·호수만 직접 추출
+      const directJibunMatches = [
+        ...fullClean.matchAll(/([가-힣0-9]+(?:읍|면|동|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+){0,4})/g)
+      ];
+      if (directJibunMatches.length > 0) {
+        const picked = directJibunMatches[directJibunMatches.length - 1][1].trim();
         return stripRegionPrefix(cutAtAddressEnd(picked));
       }
 
@@ -559,32 +574,6 @@
       if (unitLine) return stripRegionPrefix(cutAtAddressEnd(cleanNoise(unitLine).slice(0, 80)));
 
       return stripRegionPrefix(cutAtAddressEnd(cleanNoise(merged).slice(0, 80)));
-    }
-
-      // 1순위: '받는 분' 라벨 이후 블록 우선 추출
-      const recvIdx = lines.findIndex((l) => /받\s*는\s*분/.test(l));
-      if (recvIdx !== -1) {
-        const block = cleanNoise(lines.slice(recvIdx, recvIdx + 6).join(' '));
-        const m = block.match(roadRegex) || block.match(jibunRegex);
-        if (m) return cutAtAddressEnd(m[0].trim());
-      }
-
-      // 2순위: '보낸 분' / '보내는 분' 이후 라인에서 마지막 주소 후보 선택
-      const senderIdx = lines.findIndex((l) => /보\s*낸\s*분|보내는\s*분/.test(l));
-      const candidateLines = senderIdx !== -1 ? lines.filter((_, i) => i > senderIdx + 1) : lines;
-      const merged = cleanNoise(candidateLines.join(' '));
-
-      const allRoad = [...merged.matchAll(new RegExp(roadRegex.source, 'g'))];
-      if (allRoad.length > 0) return cutAtAddressEnd(allRoad[allRoad.length - 1][0].trim());
-
-      const allJibun = [...merged.matchAll(new RegExp(jibunRegex.source, 'g'))];
-      if (allJibun.length > 0) return cutAtAddressEnd(allJibun[allJibun.length - 1][0].trim());
-
-      // 3순위: 사서함/부대명이 포함된 줄이라도 살려서 반환
-      const unitLine = candidateLines.find((l) => /(사서함|사령부|보급소|부대)/.test(l));
-      if (unitLine) return cutAtAddressEnd(cleanNoise(unitLine).slice(0, 80));
-
-      return cutAtAddressEnd(cleanNoise(merged).slice(0, 80));
     }
 
     function initMap() {
@@ -921,7 +910,9 @@
             }
 
             const finalAddr = extracted || `[확인필요] ${files[i].name}`;
-            const coords = extracted ? await geocodeWithKakao(extracted) : null;
+            // '사서함' 주소는 카카오 API 좌표 검색을 생략하고 바로 목록에 표시
+            const isPobOnly = /사서함/.test(finalAddr);
+            const coords = (extracted && !isPobOnly) ? await geocodeWithKakao(extracted) : null;
             state.folders[state.date].push({
               id: String(Date.now() + i),
               address: finalAddr,
