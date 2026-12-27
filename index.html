@@ -323,48 +323,47 @@
     }
 
     async function geocodeWithKakao(address) {
-      const apiKey = getKakaoKey();
-      const headers = { Authorization: `KakaoAK ${apiKey}` };
-      const clean = address.trim();
-      const withRegion = /창원|진해|경남|경상남도/.test(clean) ? clean : `경상남도 창원시 진해구 ${clean}`;
-      const core = withRegion
-        .replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
-        .replace(/\s*(?:지하\s*)?\d+\s*층(?:\s*\d+\s*호)?/g, ' ')
-        .replace(/\s*\d+\s*호/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+   async function geocodeWithKakao(address) {
+  const clean = String(address || "").trim();
+  if (!clean) return null;
 
-      const tryAddr = async (q) => {
-        if (!q) return null;
-        const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?size=1&query=${encodeURIComponent(q)}`, { headers });
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (data.documents && data.documents.length > 0) {
-          return { lat: parseFloat(data.documents[0].y), lng: parseFloat(data.documents[0].x) };
-        }
-        return null;
-      };
-
-      const tryKw = async (q) => {
-        if (!q) return null;
-        const res = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?size=1&query=${encodeURIComponent(q)}`, { headers });
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (data.documents && data.documents.length > 0) {
-          return { lat: parseFloat(data.documents[0].y), lng: parseFloat(data.documents[0].x) };
-        }
-        return null;
-      };
-
-      try {
-        return (await tryAddr(withRegion)) ||
-          (core !== withRegion ? await tryAddr(core) : null) ||
-          (await tryKw(core)) ||
-          (await tryKw(withRegion));
-      } catch (e) {
-        console.warn('카카오 API 오류:', e);
-        return null;
+  try {
+    const response = await fetch(
+      "https://giphosi-api.sesloveses.workers.dev/geocode",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ address: clean })
       }
+    );
+
+    if (!response.ok) {
+      console.warn("주소 검색 실패:", response.status);
+      return null;
+    }
+
+    const data = await response.json();
+
+    if (
+      data.result &&
+      Number.isFinite(data.result.lat) &&
+      Number.isFinite(data.result.lng)
+    ) {
+      return {
+        lat: data.result.lat,
+        lng: data.result.lng
+      };
+    }
+
+    return null;
+
+  } catch (e) {
+    console.warn("주소 검색 오류:", e);
+    return null;
+  }
+}         
     }
 
     // 빨간 테두리선(우체국 기표지)을 자동 검출해 '받는 분' 칸만 크롭 후 리사이즈
