@@ -67,7 +67,7 @@
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
         <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
-          12/27 11:23
+          12/27 11:28
         </span>
         <span class="text-base">📍</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너 · 일괄 핀보드</h1>
@@ -217,7 +217,7 @@
     const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v13';
     const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 11:23';
+    const APP_VERSION = '12/27 11:28';
 
     function getTodayStr() {
       const d = new Date();
@@ -387,15 +387,20 @@
 
           try {
             const imgData = fctx.getImageData(0, 0, w, h).data;
-            const isRedPixel = (r, g, b) => r > 135 && r > g * 1.35 && r > b * 1.35;
+            // 빨간색 선 또는 파란색(청색) 선 모두 검출
+            const isBorderLinePixel = (r, g, b) => {
+              const isRed = r > 130 && r > g * 1.32 && r > b * 1.32;
+              const isBlue = b > 120 && b > r * 1.25 && b > g * 1.1;
+              return isRed || isBlue;
+            };
 
-            // 1) 행(가로)별 빨간 픽셀 비율 계산 -> 가로 빨간선 위치 검출
+            // 1) 행(가로)별 빨간/파란 픽셀 비율 계산 -> 가로 테두리선 위치 검출
             const rowRed = new Float32Array(h);
             for (let y = 0; y < h; y++) {
               let cnt = 0;
               for (let x = 0; x < w; x += 2) {
                 const idx = (y * w + x) * 4;
-                if (isRedPixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
+                if (isBorderLinePixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
               }
               rowRed[y] = cnt / (w / 2);
             }
@@ -446,7 +451,7 @@
                 let cnt = 0;
                 for (let y = scanY1; y < scanY2; y += 2) {
                   const idx = (y * w + x) * 4;
-                  if (isRedPixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
+                  if (isBorderLinePixel(imgData[idx], imgData[idx + 1], imgData[idx + 2])) cnt++;
                 }
                 colRed[x] = cnt / (scanH / 2);
               }
@@ -479,7 +484,7 @@
               return;
             }
           } catch (e) {
-            console.warn('빨간선 검출 실패, 전체 이미지로 폴백:', e);
+            console.warn('테두리선(빨간/파란) 검출 실패, 전체 이미지로 폴백:', e);
           }
 
           resolve(fullCanvas);
