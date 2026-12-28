@@ -77,7 +77,7 @@
     </header>
 
     <!-- 지도 영역 (기존 대비 축소) -->
-    <section id="mapSection" class="relative w-full h-[15vh] min-h-[90px] shrink-0 bg-slate-200 border-b border-slate-300">
+    <section id="mapSection" class="relative w-full h-[15vh] min-h-[90px] shrink-0 bg-slate-200">
       <div id="map" class="w-full h-full"></div>
 
       <div class="absolute top-1.5 right-1.5 z-20 flex items-center gap-1">
@@ -106,6 +106,13 @@
         </button>
       </div>
     </section>
+
+    <!-- 지도/목록 크기 조절 리사이즈 바 -->
+    <div id="mapResizeBar" role="separator" aria-orientation="horizontal" aria-label="지도 높이 조절"
+      class="h-3 bg-slate-200 hover:bg-blue-100 active:bg-blue-200 border-y border-slate-300 flex items-center justify-center cursor-row-resize select-none shrink-0 z-20"
+      style="touch-action: none;">
+      <span class="w-10 h-1 rounded-full bg-slate-400"></span>
+    </div>
 
     <!-- 메인 콘텐츠 -->
     <main class="flex-1 overflow-y-auto p-2.5 space-y-2 pb-14">
@@ -536,12 +543,12 @@
         const bounds = new window.kakao.maps.LatLngBounds();
         const path = [];
         items.forEach((item, idx) => {
-          if (item.lat == null || item.lng == null) return;
+          if (item.done || item.lat == null || item.lng == null) return;
           const num = idx + 1;
           const pos = new window.kakao.maps.LatLng(item.lat, item.lng);
           const overlay = new window.kakao.maps.CustomOverlay({
             position: pos,
-            content: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`,
+            content: `<div class="num-pin">${num}</div>`,
             yAnchor: 0.5,
           });
           overlay.setMap(state.map);
@@ -571,11 +578,11 @@
 
       const coords = [];
       items.forEach((item, idx) => {
-        if (item.lat == null || item.lng == null) return;
+        if (item.done || item.lat == null || item.lng == null) return;
         const num = idx + 1;
         const icon = L.divIcon({
           className: '',
-          html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`,
+          html: `<div class="num-pin">${num}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13],
         });
@@ -592,6 +599,20 @@
         if (coords.length === 1) state.map.setView(coords[0], 16);
         else state.map.fitBounds(coords, { padding: [20, 20], maxZoom: 16 });
       }
+    }
+
+    function relayoutMapKeepView() {
+      try {
+        if (state.mapProvider === 'kakao' && state.map && typeof state.map.relayout === 'function') {
+          const center = typeof state.map.getCenter === 'function' ? state.map.getCenter() : null;
+          const level = typeof state.map.getLevel === 'function' ? state.map.getLevel() : null;
+          state.map.relayout();
+          if (center && typeof state.map.setCenter === 'function') state.map.setCenter(center);
+          if (level != null && typeof state.map.setLevel === 'function') state.map.setLevel(level);
+        } else if (state.map && typeof state.map.invalidateSize === 'function') {
+          state.map.invalidateSize({ debounceMoveend: true });
+        }
+      } catch (e) {}
     }
 
     function renderAll(fit = true) {
@@ -615,15 +636,15 @@
           const enc = encodeURIComponent(item.address);
           const missing = item.lat == null || item.lng == null;
           return `
-            <div class="item-card bg-white rounded-xl p-2 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-1.5" draggable="true" data-id="${item.id}" data-index="${idx}">
+            <div class="item-card bg-white rounded-xl p-2 border ${item.done ? 'border-slate-200 bg-slate-100/70' : 'border-slate-200'} shadow-sm space-y-1.5" draggable="true" data-id="${item.id}" data-index="${idx}">
               <div class="flex items-start gap-1.5 cursor-pointer" onclick="window.focusPin('${item.id}')">
                 <button type="button" class="drag-handle shrink-0 w-5 h-6 flex items-center justify-center text-slate-400 text-sm font-bold" onclick="event.stopPropagation()">⋮⋮</button>
-                <span class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">${num}</span>
+                <span class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-extrabold text-white ${item.done ? 'bg-slate-400' : missing ? 'bg-red-500' : 'bg-blue-600'}">${num}</span>
                 <div class="flex-1 min-w-0">
-                  <p class="text-xs font-extrabold leading-tight ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
-                  ${missing ? `<span class="inline-block mt-0.5 text-[9px] font-bold text-red-600 bg-red-50 px-1 rounded">좌표 미확인</span>` : ''}
+                  <p class="text-xs font-extrabold leading-tight ${item.done ? 'text-slate-400 line-through' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
+                  ${missing && !item.done ? `<span class="inline-block mt-0.5 text-[9px] font-bold text-red-600 bg-red-50 px-1 rounded">좌표 미확인</span>` : ''}
                 </div>
-                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${item.id}')" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">${item.done ? '완료' : '대기'}</button>
+                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${item.id}')" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${item.done ? 'bg-slate-300 text-slate-700' : 'bg-emerald-100 text-emerald-700'}">배달완료</button>
               </div>
               <div class="grid grid-cols-5 gap-1">
                 <button type="button" onclick="window.copyOne('${item.id}')" class="py-1 rounded-lg bg-slate-100 text-slate-800 text-[10px] font-extrabold">복사</button>
@@ -720,7 +741,7 @@
       state.folders[state.date] = getItems().filter((x) => x.id !== id);
       if (!state.folders[state.date].length) delete state.folders[state.date];
       saveData();
-      renderAll(true);
+      renderAll(false);
       showToast('삭제되었습니다.');
     };
     window.copyOne = (id) => {
@@ -807,18 +828,69 @@
         state.fullMap = !state.fullMap;
         const sec = document.getElementById('mapSection');
         if (sec) {
-          sec.className = state.fullMap
-            ? 'relative w-full h-[78vh] shrink-0 bg-slate-200 border-b border-slate-300'
-            : 'relative w-full h-[15vh] min-h-[90px] shrink-0 bg-slate-200 border-b border-slate-300';
+          sec.style.height = state.fullMap ? '74vh' : '15vh';
+          sec.style.minHeight = state.fullMap ? '320px' : '90px';
         }
         e.target.textContent = state.fullMap ? '축소' : '전체화면';
-        setTimeout(() => {
-          try {
-            if (state.mapProvider === 'kakao' && state.map && typeof state.map.relayout === 'function') state.map.relayout();
-            else if (state.map && typeof state.map.invalidateSize === 'function') state.map.invalidateSize();
-          } catch (err) {}
-        }, 150);
+        setTimeout(relayoutMapKeepView, 150);
       });
+
+      const resizeBar = document.getElementById('mapResizeBar');
+      const mapSection = document.getElementById('mapSection');
+      if (resizeBar && mapSection) {
+        let resizing = false;
+        let startY = 0;
+        let startHeight = 0;
+
+        const onMove = (clientY) => {
+          if (!resizing) return;
+          const maxH = Math.max(160, Math.round(window.innerHeight * 0.78));
+          const nextH = Math.max(64, Math.min(maxH, startHeight + (clientY - startY)));
+          mapSection.style.height = `${nextH}px`;
+          mapSection.style.minHeight = `${nextH}px`;
+          relayoutMapKeepView();
+        };
+
+        resizeBar.addEventListener('mousedown', (e) => {
+          resizing = true;
+          startY = e.clientY;
+          startHeight = mapSection.getBoundingClientRect().height;
+          state.fullMap = false;
+          document.getElementById('btnFullMap').textContent = '전체화면';
+          document.body.style.cursor = 'row-resize';
+          const handleMouseMove = (ev) => onMove(ev.clientY);
+          const handleMouseUp = () => {
+            resizing = false;
+            document.body.style.cursor = '';
+            window.removeEventListener('mousemove', handleMouseMove);
+            window.removeEventListener('mouseup', handleMouseUp);
+            relayoutMapKeepView();
+          };
+          window.addEventListener('mousemove', handleMouseMove);
+          window.addEventListener('mouseup', handleMouseUp);
+        });
+
+        resizeBar.addEventListener('touchstart', (e) => {
+          if (!e.touches.length) return;
+          resizing = true;
+          startY = e.touches[0].clientY;
+          startHeight = mapSection.getBoundingClientRect().height;
+          state.fullMap = false;
+          document.getElementById('btnFullMap').textContent = '전체화면';
+        }, { passive: true });
+
+        resizeBar.addEventListener('touchmove', (e) => {
+          if (!resizing || !e.touches.length) return;
+          e.preventDefault();
+          onMove(e.touches[0].clientY);
+        }, { passive: false });
+
+        resizeBar.addEventListener('touchend', () => {
+          resizing = false;
+          relayoutMapKeepView();
+        });
+      }
+
       document.getElementById('btnMyLoc').addEventListener('click', () => {
         if (!navigator.geolocation || !state.map) return showToast('위치 권한을 지원하지 않습니다.', 'error');
         navigator.geolocation.getCurrentPosition(
