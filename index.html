@@ -175,6 +175,22 @@
     <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
   </div>
 
+  <!-- 주소 수동 수정 모달 -->
+  <div id="editAddrModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-slate-900">✏️ 주소 수동 수정</h3>
+        <button id="btnCloseEditModal" type="button" class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-bold">×</button>
+      </div>
+      <p class="text-[11px] text-slate-500">수정 후 저장하면 카카오 좌표도 자동으로 다시 갱신합니다.</p>
+      <input id="editAddrInput" type="text" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-blue-600" />
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btnCancelEditModal" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">취소</button>
+        <button id="btnSaveEditModal" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">저장 및 좌표갱신</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEY = 'pinboard_v13_data';
     const MAP_PREF_KEY = 'pinboard_map_pref_v1';
@@ -330,6 +346,7 @@
       kakaoPolyline: null,
       kakaoInfoWindow: null,
       lastKakaoDiag: '',
+      editingItemId: null,
       myLocMarker: null,
       myLocCircle: null,
       myLocOverlay: null,
@@ -711,21 +728,22 @@
           const appUrl = `kakaomap://search?q=${enc}`;
           const missing = item.lat == null || item.lng == null;
           return `
-            <div class="item-card bg-white rounded-2xl p-3.5 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-2.5 transition" draggable="true" data-id="${escapeHtml(item.id)}" data-index="${idx}">
-              <div class="flex items-start gap-2 cursor-pointer" onclick="window.focusPin('${escapeHtml(item.id)}')">
-                <button type="button" class="drag-handle shrink-0 w-6 h-7 flex items-center justify-center text-slate-400 hover:text-slate-700 text-base font-bold -ml-1" onclick="event.stopPropagation()">⋮⋮</button>
-                <span class="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-xs font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">${num}</span>
+            <div class="item-card bg-white rounded-xl p-2.5 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-1.5 transition" draggable="true" data-id="${escapeHtml(item.id)}" data-index="${idx}">
+              <div class="flex items-center gap-1.5 cursor-pointer" onclick="window.focusPin('${escapeHtml(item.id)}')">
+                <button type="button" class="drag-handle shrink-0 w-5 h-6 flex items-center justify-center text-slate-400 hover:text-slate-700 text-sm font-bold -ml-0.5" title="드래그하여 순서 변경" onclick="event.stopPropagation()">⋮⋮</button>
+                <span class="w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[11px] font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">${num}</span>
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-extrabold leading-snug ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
-                  ${missing ? `<span class="inline-block mt-1 text-[10px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인</span>` : ''}
+                  <p class="text-xs font-bold leading-tight ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
+                  ${missing ? `<span class="inline-block mt-0.5 text-[9px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인</span>` : ''}
                 </div>
-                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${escapeHtml(item.id)}')" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">${item.done ? '완료' : '대기'}</button>
+                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">${item.done ? '완료' : '대기'}</button>
               </div>
-              <div class="grid grid-cols-4 gap-1.5">
-                <button type="button" onclick="window.copyOne('${escapeHtml(item.id)}')" class="py-2 rounded-xl bg-slate-100 text-slate-800 text-[11px] font-extrabold">복사</button>
-                <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-2 rounded-xl bg-[#FEE500] text-[#191919] text-[11px] font-extrabold text-center">카카오 웹</a>
-                <a href="${appUrl}" class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold text-center">카카오 앱</a>
-                <button type="button" onclick="window.deleteOne('${escapeHtml(item.id)}')" class="py-2 rounded-xl bg-red-50 text-red-600 text-[11px] font-extrabold">삭제</button>
+              <div class="grid grid-cols-5 gap-1">
+                <button type="button" onclick="window.copyOne('${escapeHtml(item.id)}')" class="py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[10px] font-extrabold">복사</button>
+                <button type="button" onclick="window.openEditModal('${escapeHtml(item.id)}')" class="py-1.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-extrabold">수정</button>
+                <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-lg bg-[#FEE500] text-[#191919] text-[10px] font-extrabold text-center">카카오 웹</a>
+                <a href="${appUrl}" class="py-1.5 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold text-center">카카오 앱</a>
+                <button type="button" onclick="window.deleteOne('${escapeHtml(item.id)}')" class="py-1.5 rounded-lg bg-red-50 text-red-600 text-[10px] font-extrabold">삭제</button>
               </div>
             </div>`;
         }).join('');
@@ -742,6 +760,7 @@
       state.folders[state.date] = items;
       saveData();
       renderAll(false);
+      showToast('순서가 변경되었습니다.', 'success');
     }
 
     function attachDragAndDrop(container) {
@@ -753,8 +772,58 @@
         card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
         card.addEventListener('drop', (e) => { e.preventDefault(); const targetIdx = Number(card.dataset.index); card.classList.remove('drag-over'); if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) moveItemOrder(dragSrcIndex, targetIdx); });
         card.addEventListener('dragend', () => { cards.forEach((c) => c.classList.remove('dragging', 'drag-over')); dragSrcIndex = null; });
+
+        // 모바일 터치 순서 변경 복구 (⋮⋮ 핸들 기준)
+        const handle = card.querySelector('.drag-handle');
+        if (!handle) return;
+        let touchSrcIdx = null;
+        let touchTargetIdx = null;
+
+        handle.addEventListener('touchstart', (e) => {
+          e.stopPropagation();
+          touchSrcIdx = Number(card.dataset.index);
+          touchTargetIdx = touchSrcIdx;
+          card.classList.add('dragging');
+        }, { passive: false });
+
+        handle.addEventListener('touchmove', (e) => {
+          if (touchSrcIdx === null) return;
+          e.preventDefault();
+          const touch = e.touches[0];
+          const el = document.elementFromPoint(touch.clientX, touch.clientY);
+          const overCard = el ? el.closest('.item-card') : null;
+          cards.forEach((c) => c.classList.remove('drag-over'));
+          if (overCard && container.contains(overCard)) {
+            touchTargetIdx = Number(overCard.dataset.index);
+            if (touchTargetIdx !== touchSrcIdx) overCard.classList.add('drag-over');
+          }
+        }, { passive: false });
+
+        const finishTouchDrag = () => {
+          cards.forEach((c) => c.classList.remove('dragging', 'drag-over'));
+          if (touchSrcIdx !== null && touchTargetIdx !== null && touchSrcIdx !== touchTargetIdx) {
+            moveItemOrder(touchSrcIdx, touchTargetIdx);
+          }
+          touchSrcIdx = null;
+          touchTargetIdx = null;
+        };
+
+        handle.addEventListener('touchend', finishTouchDrag);
+        handle.addEventListener('touchcancel', finishTouchDrag);
       });
     }
+
+    window.openEditModal = (id) => {
+      const it = getItems().find((x) => x.id === id);
+      if (!it) return;
+      state.editingItemId = id;
+      const modal = document.getElementById('editAddrModal');
+      const input = document.getElementById('editAddrInput');
+      input.value = it.address || '';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => { input.focus(); input.select(); }, 50);
+    };
 
     window.toggleDone = (id) => { const it = getItems().find((x) => x.id === id); if (!it) return; it.done = !it.done; saveData(); renderAll(false); };
     window.deleteOne = (id) => {
@@ -903,6 +972,40 @@
       });
       document.getElementById('btnClearCancel').addEventListener('click', () => { clearModal.classList.add('hidden'); clearModal.classList.remove('flex'); });
       document.getElementById('btnClearConfirm').addEventListener('click', () => { delete state.folders[state.date]; saveData(); renderAll(true); clearModal.classList.add('hidden'); clearModal.classList.remove('flex'); });
+
+      const editModal = document.getElementById('editAddrModal');
+      const editInput = document.getElementById('editAddrInput');
+      const closeEditModal = () => {
+        state.editingItemId = null;
+        editModal.classList.add('hidden');
+        editModal.classList.remove('flex');
+      };
+      document.getElementById('btnCloseEditModal').addEventListener('click', closeEditModal);
+      document.getElementById('btnCancelEditModal').addEventListener('click', closeEditModal);
+      document.getElementById('btnSaveEditModal').addEventListener('click', async () => {
+        const id = state.editingItemId;
+        const nextAddr = editInput.value.trim();
+        if (!id) return closeEditModal();
+        if (!nextAddr) return showToast('주소를 입력해 주세요.', 'error');
+        const it = getItems().find((x) => x.id === id);
+        if (!it) return closeEditModal();
+
+        it.address = nextAddr;
+        saveData();
+        renderAll(false);
+        closeEditModal();
+
+        const coords = await geocodeWithKakao(nextAddr);
+        if (coords) {
+          it.lat = coords.lat;
+          it.lng = coords.lng;
+          saveData();
+          renderAll(false);
+          showToast('주소 수정 및 좌표 갱신 완료!', 'success');
+        } else {
+          showToast('주소는 수정됐지만 좌표를 찾지 못했습니다.', 'error');
+        }
+      });
 
       const mapModal = document.getElementById('mapSettingsModal');
       let draftProvider = state.provider;
