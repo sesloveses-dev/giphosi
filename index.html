@@ -20,39 +20,36 @@
     }
     .leaflet-container { z-index: 10; font-family: 'Noto Sans KR', sans-serif; }
     .num-pin {
-      width: 30px;
-      height: 30px;
+      width: 28px;
+      height: 28px;
       border-radius: 9999px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: 13px;
+      font-size: 12px;
       color: #fff;
       background: #2563eb;
-      border: 2.5px solid #fff;
-      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
     }
     .num-pin.done { background: #10b981; }
     .num-pin.missing { background: #ef4444; }
-    .my-loc-dot {
-      width: 18px;
-      height: 18px;
-      border-radius: 9999px;
-      background: #ef4444;
-      border: 3px solid #ffffff;
-      box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.28), 0 2px 6px rgba(0, 0, 0, 0.35);
+    .drag-handle {
+      touch-action: none;
+      cursor: grab;
+      user-select: none;
     }
-    .drag-handle { touch-action: none; cursor: grab; user-select: none; }
     .drag-handle:active { cursor: grabbing; }
     .item-card.dragging {
       opacity: 0.65;
-      transform: scale(1.02);
+      transform: scale(1.01);
       border-color: #2563eb;
-      box-shadow: 0 10px 25px rgba(37, 99, 235, 0.22);
       z-index: 20;
     }
-    .item-card.drag-over { border-top: 3px solid #2563eb; }
+    .item-card.drag-over {
+      border-top: 3px solid #2563eb;
+    }
     @keyframes toastFade {
       0% { opacity: 0; transform: translate(-50%, 10px); }
       15% { opacity: 1; transform: translate(-50%, 0); }
@@ -64,107 +61,153 @@
 </head>
 <body class="flex justify-center">
   <div class="w-full max-w-md h-[100dvh] bg-slate-50 flex flex-col overflow-hidden shadow-2xl relative">
-    <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-blue-600 text-white px-3 py-2 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
-        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/28 14:58</span>
-        <span id="mapProviderBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-white/15 border border-white/30 text-[10px] font-extrabold">OSM</span>
-        <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너</h1>
+        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">
+          12/28
+        </span>
+        <h1 class="text-xs font-extrabold tracking-tight truncate">주소 스캐너 · 핀보드</h1>
       </div>
       <div class="flex items-center gap-1.5 shrink-0">
-        <button id="btnMapSettings" type="button" class="px-2 py-1 rounded-lg bg-amber-300 text-slate-900 text-[11px] font-extrabold">⚙ 지도</button>
-        <input id="datePicker" type="date" class="bg-blue-700/70 border border-blue-300/60 text-white text-xs font-bold rounded-lg px-2 py-1 outline-none [color-scheme:dark]" />
+        <button id="btnApiSettings" type="button" class="px-2 py-0.5 rounded bg-amber-300 text-slate-900 text-[10px] font-extrabold">
+          API
+        </button>
+        <input id="datePicker" type="date" class="bg-blue-700/70 border border-blue-300/60 text-white text-[11px] font-bold rounded px-1.5 py-0.5 outline-none [color-scheme:dark]" />
       </div>
     </header>
 
-    <section id="mapSection" class="relative w-full h-[36vh] min-h-[220px] shrink-0 bg-slate-200 border-b border-slate-300">
+    <!-- 축소된 지도 영역 (약 60% 축소 기준) -->
+    <section id="mapSection" class="relative w-full h-[15vh] min-h-[90px] shrink-0 bg-slate-200 border-b border-slate-300">
       <div id="map" class="w-full h-full"></div>
-      <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
-        <button id="btnMyLoc" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow text-[11px] font-extrabold text-red-600 border border-slate-200">◎ 내 위치</button>
-        <button id="btnFullMap" type="button" class="px-2.5 py-1 rounded-full bg-slate-900 text-white shadow text-[11px] font-extrabold">전체화면</button>
+
+      <div class="absolute top-1.5 right-2 z-20 flex items-center gap-1">
+        <button id="btnMyLoc" type="button" class="px-2 py-0.5 rounded-full bg-white/95 shadow text-[10px] font-extrabold text-red-600 border border-slate-200">
+          ◎ 내 위치
+        </button>
+        <button id="btnFullMap" type="button" class="px-2 py-0.5 rounded-full bg-slate-900 text-white shadow text-[10px] font-extrabold">
+          전체화면
+        </button>
       </div>
-      <div class="absolute bottom-2.5 left-2.5 z-20 bg-white/95 px-2.5 py-1 rounded-full shadow border border-slate-200 text-[11px] font-extrabold flex items-center gap-1.5">
+
+      <div class="absolute bottom-1.5 left-2 z-20 bg-white/95 px-2 py-0.5 rounded-full shadow border border-slate-200 text-[10px] font-extrabold flex items-center gap-1">
         <span id="statTotal" class="text-slate-800">총 0건</span>
         <span class="text-slate-300">|</span>
         <span id="statPending" class="text-blue-600">대기 0</span>
         <span class="text-slate-300">|</span>
         <span id="statDone" class="text-emerald-600">완료 0</span>
       </div>
-      <div class="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5">
-        <button id="btnToggleLine" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow border border-slate-200 text-[11px] font-extrabold text-slate-700">동선 선: ON</button>
-        <button id="btnFitAll" type="button" class="px-2.5 py-1 rounded-full bg-white/95 shadow border border-slate-200 text-[11px] font-extrabold text-blue-700">전체 보기</button>
+
+      <div class="absolute bottom-1.5 right-2 z-20 flex items-center gap-1">
+        <button id="btnToggleLine" type="button" class="px-2 py-0.5 rounded-full bg-white/95 shadow border border-slate-200 text-[10px] font-extrabold text-slate-700">
+          동선: ON
+        </button>
+        <button id="btnFitAll" type="button" class="px-2 py-0.5 rounded-full bg-white/95 shadow border border-slate-200 text-[10px] font-extrabold text-blue-700">
+          전체
+        </button>
       </div>
     </section>
 
-    <main class="flex-1 overflow-y-auto p-3.5 space-y-3 pb-20">
-      <div id="tabListPanel" class="space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="listHeading" class="text-sm font-extrabold text-slate-800">저장 목록 (0건)</h2>
-          <div class="flex items-center gap-1.5">
-            <button id="btnCopyAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 shadow-sm">전체 복사</button>
-            <button id="btnClearFolder" type="button" class="px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs font-bold text-red-600">폴더 비우기</button>
+    <!-- 메인 콘텐츠 -->
+    <main class="flex-1 overflow-y-auto p-2.5 space-y-2 pb-14">
+      <!-- [탭 1] 저장된 목록 -->
+      <div id="tabListPanel" class="space-y-2">
+        <div class="flex items-center justify-between gap-1.5">
+          <h2 id="listHeading" class="text-xs font-extrabold text-slate-800 truncate">저장 목록 (0건)</h2>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btnCopyAll" type="button" class="px-2 py-1 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+              전체복사
+            </button>
+            <button id="btnClearFolder" type="button" class="px-2 py-1 rounded bg-red-50 border border-red-200 text-[10px] font-bold text-red-600">
+              비우기
+            </button>
           </div>
         </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <button id="btnRegeocodeAll" type="button" class="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-[11px] font-extrabold text-blue-700">미좌표 핀 일괄 갱신</button>
-          <button id="btnExportJson" type="button" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700">JSON 백업</button>
-          <label for="importJsonInput" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">JSON 복원</label>
+
+        <div class="flex items-center gap-1 flex-wrap">
+          <button id="btnRegeocodeAll" type="button" class="px-2 py-1 rounded bg-blue-50 border border-blue-200 text-[10px] font-extrabold text-blue-700">
+            미좌표 갱신
+          </button>
+          <button id="btnExportJson" type="button" class="px-2 py-1 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+            백업
+          </button>
+          <label for="importJsonInput" class="px-2 py-1 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700 cursor-pointer">
+            복원
+          </label>
           <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
         </div>
-        <div id="itemsContainer" class="space-y-2.5"></div>
+
+        <div id="itemsContainer" class="space-y-1.5"></div>
       </div>
 
-      <div id="tabUploadPanel" class="hidden space-y-3">
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
-          <h2 class="text-sm font-extrabold text-slate-900">직접 주소 추가</h2>
-          <input id="manualAddrInput" type="text" placeholder="예: 경상남도 창원시 진해구 석동 90-1 주공아파트 103동104호" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold outline-none focus:border-blue-600" />
-          <button id="btnAddManual" type="button" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">좌표 찾고 추가</button>
+      <!-- [탭 2] 일괄 업로드 / 직접 추가 -->
+      <div id="tabUploadPanel" class="hidden space-y-2.5">
+        <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm space-y-2">
+          <h2 class="text-xs font-extrabold text-slate-900">직접 주소 추가</h2>
+          <input id="manualAddrInput" type="text" placeholder="예: 경상남도 창원시 진해구 석동 90-1 주공아파트 103동104호" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 text-xs font-bold outline-none focus:border-blue-600" />
+          <button id="btnAddManual" type="button" class="w-full py-2 rounded-lg bg-blue-600 text-white text-xs font-extrabold">
+            좌표 찾고 추가
+          </button>
         </div>
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
-          <h2 class="text-sm font-extrabold text-slate-900">사진 일괄 업로드 (OCR)</h2>
-          <label for="batchFileInput" class="block w-full py-6 border-2 border-dashed border-blue-300 bg-blue-50/40 rounded-xl text-center text-xs font-extrabold text-blue-700 cursor-pointer">📁 여러 장의 송장 사진 선택</label>
+
+        <div class="bg-white rounded-xl p-3 border border-slate-200 shadow-sm space-y-2">
+          <h2 class="text-xs font-extrabold text-slate-900">사진 일괄 업로드 (OCR)</h2>
+          <label for="batchFileInput" class="block w-full py-5 border-2 border-dashed border-blue-300 bg-blue-50/40 rounded-xl text-center text-xs font-extrabold text-blue-700 cursor-pointer">
+            📁 여러 장의 기표지 사진 선택
+          </label>
           <input id="batchFileInput" type="file" accept="image/*" multiple class="hidden" />
           <p id="ocrProgressText" class="text-[11px] text-slate-500 text-center font-semibold"></p>
         </div>
       </div>
     </main>
 
-    <nav class="bg-white border-t border-slate-200 grid grid-cols-2 shrink-0 z-30">
-      <button id="navUpload" type="button" class="py-2.5 flex flex-col items-center gap-0.5 text-xs font-bold text-slate-500"><span class="text-lg">📁</span><span>일괄 업로드</span></button>
-      <button id="navList" type="button" class="py-2.5 flex flex-col items-center gap-0.5 text-xs font-extrabold text-blue-600 border-t-2 border-blue-600"><span class="text-lg">📋</span><span id="navListLabel">저장된 목록 (0)</span></button>
+    <!-- 슬림 아이콘 하단 네비게이션 -->
+    <nav class="bg-white border-t border-slate-200 grid grid-cols-2 shrink-0 z-30 h-10">
+      <button id="navUpload" type="button" title="일괄 업로드" aria-label="일괄 업로드" class="flex items-center justify-center text-base text-slate-500">
+        📁
+      </button>
+      <button id="navList" type="button" title="저장된 목록" aria-label="저장된 목록" class="flex items-center justify-center gap-1 text-base font-extrabold text-blue-600 border-t-2 border-blue-600">
+        <span>📋</span>
+        <span id="navListLabel" class="text-[10px] font-mono">0</span>
+      </button>
     </nav>
 
-    <!-- 지도 설정 모달 -->
-    <div id="mapSettingsModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
-      <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-3.5">
+    <!-- 주소 수동 수정 모달 -->
+    <div id="editModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm font-extrabold text-slate-900">⚙ 지도 엔진 설정</h3>
-          <button id="btnCloseMapModal" type="button" class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-bold">×</button>
+          <h3 class="text-xs font-extrabold text-slate-900">✏️ 주소 수동 수정</h3>
+          <button id="btnCloseEditModal" type="button" class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-bold text-xs">×</button>
         </div>
+        <input id="editAddrInput" type="text" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-blue-600" />
         <div class="grid grid-cols-2 gap-2">
-          <button id="optProviderOsm" type="button" class="py-2.5 rounded-xl border text-xs font-extrabold">OpenStreetMap (기본)</button>
-          <button id="optProviderKakao" type="button" class="py-2.5 rounded-xl border text-xs font-extrabold">카카오맵 (JS 키)</button>
+          <button id="btnCancelEdit" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">취소</button>
+          <button id="btnSaveEdit" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">저장 및 재검색</button>
         </div>
-        <div id="kakaoKeyBox" class="space-y-1.5">
-          <label for="kakaoJsKeyInput" class="block text-[11px] font-bold text-slate-700">카카오 JavaScript 키 (브라우저 localStorage 저장)</label>
-          <input id="kakaoJsKeyInput" type="text" placeholder="JavaScript 키 입력" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono outline-none focus:border-blue-600" />
-          <div class="flex items-center justify-between gap-2">
-            <p class="text-[10px] text-slate-500">카카오 개발자 콘솔 → 플랫폼 → Web 도메인 등록 필수</p>
-            <button id="btnTestKakaoSdk" type="button" class="shrink-0 px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-extrabold">SDK 진단</button>
-          </div>
-          <div id="kakaoDiagBox" class="hidden rounded-xl bg-slate-900 text-amber-200 p-2.5 text-[10px] font-mono whitespace-pre-wrap break-all max-h-28 overflow-y-auto"></div>
+      </div>
+    </div>
+
+    <!-- 카카오 API 키 설정 모달 -->
+    <div id="apiModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
+      <div class="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-extrabold text-slate-900">🔑 카카오 로컬 REST API 키</h3>
+          <button id="btnCloseApiModal" type="button" class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-bold text-xs">×</button>
         </div>
-        <div class="grid grid-cols-2 gap-2 pt-1">
-          <button id="btnCancelMapSettings" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">취소</button>
-          <button id="btnSaveMapSettings" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">적용 및 저장</button>
+        <input id="apiKeyInput" type="text" placeholder="REST API 키 입력" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold outline-none focus:border-blue-600" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnResetApiKey" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">기본값 복원</button>
+          <button id="btnSaveApiKey" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">저장</button>
         </div>
       </div>
     </div>
 
     <!-- 폴더 비우기 확인 모달 -->
     <div id="clearModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
-      <div class="bg-white w-full max-w-xs rounded-2xl p-5 shadow-2xl text-center space-y-3">
-        <h3 class="text-sm font-extrabold text-slate-900">폴더를 비울까요?</h3>
-        <p id="clearModalDesc" class="text-xs text-slate-500"></p>
+      <div class="bg-white w-full max-w-xs rounded-2xl p-4 shadow-2xl text-center space-y-3">
+        <h3 class="text-xs font-extrabold text-slate-900">폴더를 비울까요?</h3>
+        <p id="clearModalDesc" class="text-[11px] text-slate-500"></p>
         <div class="grid grid-cols-2 gap-2">
           <button id="btnClearCancel" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">취소</button>
           <button id="btnClearConfirm" type="button" class="py-2 rounded-xl bg-red-600 text-xs font-extrabold text-white">비우기</button>
@@ -172,79 +215,187 @@
       </div>
     </div>
 
-    <div id="toastBox" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
-  </div>
-
-  <!-- 주소 수동 수정 모달 -->
-  <div id="editAddrModal" class="fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4">
-    <div class="bg-white w-full max-w-sm rounded-2xl p-4 shadow-2xl space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="text-sm font-extrabold text-slate-900">✏️ 주소 수동 수정</h3>
-        <button id="btnCloseEditModal" type="button" class="w-7 h-7 rounded-full bg-slate-100 text-slate-600 font-bold">×</button>
-      </div>
-      <p class="text-[11px] text-slate-500">수정 후 저장하면 카카오 좌표도 자동으로 다시 갱신합니다.</p>
-      <input id="editAddrInput" type="text" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold outline-none focus:border-blue-600" />
-      <div class="grid grid-cols-2 gap-2">
-        <button id="btnCancelEditModal" type="button" class="py-2 rounded-xl bg-slate-100 text-xs font-bold text-slate-700">취소</button>
-        <button id="btnSaveEditModal" type="button" class="py-2 rounded-xl bg-blue-600 text-xs font-extrabold text-white">저장 및 좌표갱신</button>
-      </div>
-    </div>
+    <!-- 토스트 -->
+    <div id="toastBox" class="fixed bottom-12 left-1/2 -translate-x-1/2 z-[60] pointer-events-none"></div>
   </div>
 
   <script>
-    const STORAGE_KEY = 'pinboard_v13_data';
-    const MAP_PREF_KEY = 'pinboard_map_pref_v1';
-    const GEOCODE_ENDPOINT = 'https://giphosi-api.sesloveses.workers.dev/geocode';
+    const STORAGE_KEY = 'pinboard_v14_data';
+    const KAKAO_KEY_STORAGE = 'kakao_rest_api_key_v14';
+    const DEFAULT_KAKAO_KEY = 'E7011cc5c7c23e48c3df912604313f95';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/28 14:58';
 
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
-    function extractReceiverAddress(raw) {
-      if (!raw) return '';
+    function getKakaoKey() {
+      try {
+        const saved = localStorage.getItem(KAKAO_KEY_STORAGE);
+        return (saved && saved.trim()) ? saved.trim() : DEFAULT_KAKAO_KEY;
+      } catch (e) {
+        return DEFAULT_KAKAO_KEY;
+      }
+    }
 
-      const cutAtAddressEnd = (text) => {
-        if (!text) return '';
-        const stopPatterns = [
-          /\b(?:T|M|TEL|HP)\s*[:：]/i,
-          /(?:0\d{1,2}|050\d)[-\s)]*\d{2,4}[-\s*]*\d{0,4}/,
-          /\*{2,}/,
-          /등기번호|운송장번호|바코드|접수국|신청\s*및\s*배달안내|1588-\d+|주문인|고객\s*주문처|계약요금/,
-          /(?:귀하|수령인|받는\s*분|보내는\s*분|보낸\s*분|님)(?=\s|$)/,
-          /\b\d{5}\b/,
-          /\s*\([^)]*(?:귀하|연락처|임시)[^)]*\)/,
-          /[|{}]/,
-        ];
-        let cutIdx = text.length;
-        for (const re of stopPatterns) {
-          const m = text.match(re);
-          if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) {
-            cutIdx = m.index;
-          }
+    let state = {
+      date: getTodayStr(),
+      folders: {},
+      showLine: true,
+      fullMap: false,
+      editingId: null,
+      map: null,
+      markersLayer: null,
+      routeLine: null,
+      markerMap: {},
+    };
+
+    function showToast(msg, type = 'dark') {
+      const box = document.getElementById('toastBox');
+      if (!box) return;
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900';
+      el.className = `toast-anim ${bg} text-white px-3.5 py-1.5 rounded-full text-[11px] font-extrabold shadow-lg whitespace-nowrap`;
+      el.textContent = msg;
+      box.innerHTML = '';
+      box.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2200);
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state.folders = JSON.parse(raw);
+          return;
         }
-        let trimmed = text.slice(0, cutIdx).trim();
+      } catch (e) {}
+      state.folders = {
+        [state.date]: [
+          {
+            id: 'demo-1',
+            address: '경상남도 창원시 진해구 석동 90-1 주공아파트 103동 104호',
+            done: false,
+            lat: null,
+            lng: null,
+          },
+        ],
+      };
+      saveData();
+    }
 
-        const pobEnd = trimmed.match(/^(.*?\b사서함\s*\d+(?:-\d+)*(?:\s*호)?)/);
-        if (pobEnd) return pobEnd[1].replace(/[,·/|\s]+$/g, '').trim();
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.folders));
+      } catch (e) {
+        console.warn('저장 실패:', e);
+      }
+    }
 
-        // 우선순위 1: 호수(예: 104호, 307호, B101호)가 있으면 해당 '호'까지만 남기고 종료
-        const hoMatch = trimmed.match(/^(.*?\d+(?:-\d+)?\s*호)(?=\s|$|[,·/|\()])/);
-        if (hoMatch) {
-          return hoMatch[1].replace(/[,·/|\s]+$/g, '').trim();
+    function getItems() {
+      return state.folders[state.date] || [];
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function copyText(text) {
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('복사되었습니다!', 'success');
+        } catch (e) {
+          showToast('복사 실패', 'error');
         }
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(() => showToast('복사되었습니다!', 'success')).catch(fallback);
+      } else {
+        fallback();
+      }
+    }
 
-        // 우선순위 2: 호수가 없고 층(예: 3층, 지하1층)이 있으면 해당 '층'까지만 남기고 종료
-        const floorMatch = trimmed.match(/^(.*?(?:지하\s*)?\d+\s*층)(?=\s|$|[,·/|\()])/);
-        if (floorMatch) {
-          return floorMatch[1].replace(/[,·/|\s]+$/g, '').trim();
+    async function geocodeWithKakao(address) {
+      const apiKey = getKakaoKey();
+      const headers = { Authorization: `KakaoAK ${apiKey}` };
+      const clean = address.trim();
+      const withRegion = /창원|진해|경남|경상남도/.test(clean) ? clean : `경상남도 창원시 진해구 ${clean}`;
+      const core = withRegion
+        .replace(/\s*\d+\s*동(?:\s*\d+\s*호)?/g, ' ')
+        .replace(/\s*(?:지하\s*)?\d+\s*층(?:\s*\d+\s*호)?/g, ' ')
+        .replace(/\s*\d+\s*호/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const tryAddr = async (q) => {
+        if (!q) return null;
+        const res = await fetch(`https://dapi.kakao.com/v2/local/search/address.json?size=1&query=${encodeURIComponent(q)}`, { headers });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data.documents && data.documents.length > 0) {
+          return { lat: parseFloat(data.documents[0].y), lng: parseFloat(data.documents[0].x) };
         }
-
-        return trimmed.replace(/[,·/|\s]+$/g, '').trim();
+        return null;
       };
 
+      const tryKw = async (q) => {
+        if (!q) return null;
+        const res = await fetch(`https://dapi.kakao.com/v2/local/search/keyword.json?size=1&query=${encodeURIComponent(q)}`, { headers });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data.documents && data.documents.length > 0) {
+          return { lat: parseFloat(data.documents[0].y), lng: parseFloat(data.documents[0].x) };
+        }
+        return null;
+      };
+
+      try {
+        return (await tryAddr(withRegion)) ||
+          (core !== withRegion ? await tryAddr(core) : null) ||
+          (await tryKw(core)) ||
+          (await tryKw(withRegion));
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function preprocessImageForOCR(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const maxW = 1600;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(file);
+        };
+        img.src = url;
+      });
+    }
+
+    function extractReceiverAddress(raw) {
+      if (!raw) return '';
       const lines = raw
         .replace(/\r/g, '\n')
         .split('\n')
@@ -259,438 +410,55 @@
         .replace(/\s+/g, ' ')
         .trim();
 
-      const fullClean = cleanNoise(lines.join(' '))
-        .replace(/([0-9]+)\s*[<>{}\[\]]\s*([0-9]+)/g, '$1-$2')
-        .replace(/[.·,;:、"'`~^|]+/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const recvLineIdx = lines.findIndex((l) => /받\s*는\s*분|수\s*취\s*인|수\s*령\s*인/.test(l));
+      const sendLineIdx = lines.findIndex((l) => /보\s*낸\s*분|보\s*내\s*는\s*분|발\s*신\s*인/.test(l));
+      let targetLines = lines;
+      if (recvLineIdx !== -1 && sendLineIdx !== -1) {
+        targetLines = sendLineIdx < recvLineIdx ? lines.slice(recvLineIdx) : lines.slice(recvLineIdx, sendLineIdx);
+      } else if (recvLineIdx !== -1) {
+        targetLines = lines.slice(recvLineIdx);
+      }
 
-      const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
-      if (directPob) return `사서함 ${directPob[1].trim()}`;
-
+      const fullClean = cleanNoise(targetLines.join(' '));
       const sidoPattern = /(?:경상남도|경남|부산광역시|부산|서울특별시|서울|대구광역시|대구|인천광역시|인천|광주광역시|광주|대전광역시|대전|울산광역시|울산|세종특별자치시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|제주특별자치도|제주)\s+[가-힣0-9]+(?:시|군|구)/g;
-      const sidoMatches = [...fullClean.matchAll(sidoPattern)];
-      const baseText = sidoMatches.length > 0
-        ? fullClean.slice(sidoMatches[sidoMatches.length - 1].index).trim()
-        : fullClean;
+      const matches = [...fullClean.matchAll(sidoPattern)];
+      const baseText = matches.length > 0 ? fullClean.slice(matches[matches.length - 1].index) : fullClean;
 
-      const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
-      if (hasBuilding) {
-        const bldgMatch = baseText.match(
-          /([가-힣0-9]+(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+)*?(?:아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)(?:\s*\d+\s*동)?(?:\s*(?:지하\s*)?\d+\s*층)?(?:\s*\d+\s*호)?)/
-        );
-        if (bldgMatch) return cutAtAddressEnd(bldgMatch[1].replace(/\s+/g, ' ').trim());
-      }
-
-      return cutAtAddressEnd(baseText).replace(/\s+/g, ' ').trim();
+      const unitMatch = baseText.match(/^(.*?\b\d+(?:-\d+)?\s*(?:호|층))/);
+      const cut = unitMatch ? unitMatch[1] : baseText;
+      return cut.replace(/[,·/|\s]+$/g, '').trim();
     }
 
-    // 200장 일괄 처리 안정화를 위해 색상 선/세로 라벨 크롭을 제거하고, 원본 컬러 그대로 적정 해상도만 맞춰 OCR에 전달
-    async function preprocessImageForOCR(file) {
-      return new Promise((resolve) => {
-        const img = new Image();
-        const url = URL.createObjectURL(file);
-        img.onload = () => {
-          URL.revokeObjectURL(url);
-          const maxW = 1600;
-          const scale = img.width > maxW ? (maxW / img.width) : 1;
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
-
-          const fullCanvas = document.createElement('canvas');
-          fullCanvas.width = w;
-          fullCanvas.height = h;
-          const fctx = fullCanvas.getContext('2d');
-          fctx.drawImage(img, 0, 0, w, h);
-          resolve(fullCanvas);
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(url);
-          resolve(file);
-        };
-        img.src = url;
-      });
-    }
-
-    function loadMapPref() {
-      try {
-        const raw = localStorage.getItem(MAP_PREF_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          return {
-            provider: parsed.provider === 'kakao' ? 'kakao' : 'osm',
-            kakaoJsKey: String(parsed.kakaoJsKey || '').trim(),
-          };
-        }
-      } catch (e) {}
-      return { provider: 'osm', kakaoJsKey: '' };
-    }
-
-    function saveMapPref(pref) {
-      try { localStorage.setItem(MAP_PREF_KEY, JSON.stringify(pref)); } catch (e) {}
-    }
-
-    let state = {
-      date: getTodayStr(),
-      folders: {},
-      showLine: true,
-      fullMap: false,
-      provider: 'osm',
-      kakaoJsKey: '',
-      loadedKakaoKey: '',
-      map: null,
-      markersLayer: null,
-      routeLine: null,
-      markerMap: {},
-      kakaoMarkers: [],
-      kakaoPolyline: null,
-      kakaoInfoWindow: null,
-      lastKakaoDiag: '',
-      editingItemId: null,
-      myLocMarker: null,
-      myLocCircle: null,
-      myLocOverlay: null,
-      myLocWatchId: null,
-      myLocTracking: false,
-      lastMyLoc: null,
-    };
-
-    function showToast(msg, type = 'dark') {
-      const box = document.getElementById('toastBox');
-      const el = document.createElement('div');
-      const bg = type === 'error' ? 'bg-red-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900';
-      el.className = `toast-anim ${bg} text-white px-4 py-2 rounded-full text-xs font-extrabold shadow-lg whitespace-nowrap`;
-      el.textContent = msg;
-      box.innerHTML = '';
-      box.appendChild(el);
-      setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 2200);
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    function loadData() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) { state.folders = JSON.parse(raw); return; }
-      } catch (e) {}
-      state.folders = {
-        [state.date]: [{ id: 'demo-1', address: '석동 90-1 주공아파트 103동104호', done: false, lat: null, lng: null }],
-      };
-      saveData();
-    }
-
-    function saveData() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.folders)); }
-      catch (e) { showToast('저장 공간이 부족합니다.', 'error'); }
-    }
-
-    function getItems() { return state.folders[state.date] || []; }
-
-    function copyText(text) {
-      const fallback = () => {
-        const ta = document.createElement('textarea');
-        ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px';
-        document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); showToast('복사되었습니다!', 'success'); }
-        catch (e) { showToast('복사 실패', 'error'); }
-        document.body.removeChild(ta);
-      };
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(() => showToast('복사되었습니다!', 'success')).catch(fallback);
-      } else fallback();
-    }
-
-    async function geocodeWithKakao(address) {
-      const clean = String(address || '').trim();
-      if (!clean) return null;
-      try {
-        const response = await fetch(GEOCODE_ENDPOINT, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ address: clean }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) return null;
-        const lat = Number(data?.result?.lat);
-        const lng = Number(data?.result?.lng);
-        if (Number.isFinite(lat) && Number.isFinite(lng)) return { lat, lng };
-        return null;
-      } catch (e) {
-        return null;
-      }
-    }
-
-    function renderBadges() {
-      const b = document.getElementById('buildTimeBadge');
-      if (b) b.textContent = APP_VERSION;
-      const pb = document.getElementById('mapProviderBadge');
-      if (pb) {
-        const isKakao = state.map && state.provider === 'kakao' && window.kakao && window.kakao.maps;
-        pb.textContent = isKakao ? '카카오맵' : 'OSM';
-      }
-    }
-
-    function updateMyLocButtonUI() {
-      const btn = document.getElementById('btnMyLoc');
-      if (!btn) return;
-      btn.textContent = state.myLocTracking ? '● 추적 중' : '◎ 내 위치';
-      btn.className = state.myLocTracking
-        ? 'px-2.5 py-1 rounded-full bg-red-600 text-white shadow text-[11px] font-extrabold border border-red-700'
-        : 'px-2.5 py-1 rounded-full bg-white/95 shadow text-[11px] font-extrabold text-red-600 border border-slate-200';
-    }
-
-    function loadKakaoSdk(jsKey) {
-      return new Promise((resolve, reject) => {
-        if (!jsKey) return reject(new Error('JavaScript 키가 비어 있습니다.'));
-        if (window.kakao && window.kakao.maps && state.loadedKakaoKey === jsKey) {
-          window.kakao.maps.load(() => {
-            state.lastKakaoDiag = `OK (cached) | origin=${location.origin}`;
-            resolve();
-          });
-          return;
-        }
-        const existing = document.getElementById('kakaoMapsSdkScript');
-        if (existing) existing.remove();
-
-        const sdkUrl = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(jsKey)}&autoload=false`;
-        const script = document.createElement('script');
-        script.id = 'kakaoMapsSdkScript';
-        script.src = sdkUrl;
-        script.async = true;
-
-        const timer = setTimeout(() => {
-          state.lastKakaoDiag = `TIMEOUT (8s) | origin=${location.origin} | url=${sdkUrl}`;
-          reject(new Error('카카오 SDK 응답 시간 초과(도메인/차단 확인)'));
-        }, 8000);
-
-        script.onload = () => {
-          clearTimeout(timer);
-          if (!window.kakao || !window.kakao.maps) {
-            state.lastKakaoDiag = `NO_MAPS_OBJ | origin=${location.origin}`;
-            return reject(new Error('카카오 SDK 객체를 찾지 못했습니다.'));
-          }
-          window.kakao.maps.load(() => {
-            state.loadedKakaoKey = jsKey;
-            state.lastKakaoDiag = `OK (loaded) | origin=${location.origin}`;
-            resolve();
-          });
-        };
-        script.onerror = () => {
-          clearTimeout(timer);
-          state.lastKakaoDiag = `SCRIPT_ERROR | origin=${location.origin} | url=${sdkUrl}`;
-          reject(new Error('카카오 SDK 로드 실패(도메인/키/활성화 확인)'));
-        };
-        document.head.appendChild(script);
-      });
-    }
-
-    function destroyMap() {
-      state.myLocMarker = null;
-      state.myLocCircle = null;
-      state.myLocOverlay = null;
-      state.kakaoMarkers = [];
-      state.kakaoPolyline = null;
-      state.kakaoInfoWindow = null;
-      state.markerMap = {};
-      state.markersLayer = null;
-      state.routeLine = null;
-
-      if (state.map && typeof state.map.remove === 'function') {
-        try { state.map.remove(); } catch (e) {}
-      }
-      state.map = null;
-
-      const container = document.getElementById('map');
-      if (container) {
-        container.innerHTML = '';
-        container.className = 'w-full h-full';
-      }
-    }
-
-    async function initMap(allowFallback = true) {
-      destroyMap();
-
-      if (state.provider === 'kakao') {
-        try {
-          await loadKakaoSdk(state.kakaoJsKey);
-          const container = document.getElementById('map');
-          const center = new kakao.maps.LatLng(JINHAE_CENTER[0], JINHAE_CENTER[1]);
-          state.map = new kakao.maps.Map(container, { center, level: 4 });
-          state.kakaoInfoWindow = new kakao.maps.InfoWindow({ zIndex: 30 });
-          renderBadges();
-          renderMap(true);
-          renderMyLocation(false);
-          return true;
-        } catch (err) {
-          console.warn(err);
-          if (!allowFallback) {
-            showToast(err.message || '카카오맵 전환 실패', 'error');
-            state.provider = 'osm';
-          } else {
-            showToast('카카오맵 로드 실패 → OSM으로 표시', 'error');
-            state.provider = 'osm';
-          }
-        }
-      }
-
+    function initMap() {
       if (typeof L === 'undefined') {
-        showToast('Leaflet 지도를 불러오지 못했습니다.', 'error');
-        return false;
+        showToast('지도를 불러오지 못했습니다.', 'error');
+        return;
       }
-      state.map = L.map('map', { zoomControl: true, attributionControl: true }).setView(JINHAE_CENTER, 14);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap',
-      }).addTo(state.map);
+      state.map = L.map('map', { zoomControl: false, attributionControl: false }).setView(JINHAE_CENTER, 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(state.map);
       state.markersLayer = L.layerGroup().addTo(state.map);
-      renderBadges();
-      renderMap(true);
-      renderMyLocation(false);
-      return true;
-    }
-
-    function renderMyLocation(panTo = false) {
-      if (!state.map || !state.lastMyLoc) return;
-      const { lat, lng, accuracy } = state.lastMyLoc;
-      const radius = Math.max(15, Math.min(200, Number(accuracy) || 30));
-
-      if (state.provider === 'kakao' && window.kakao && window.kakao.maps) {
-        const pos = new kakao.maps.LatLng(lat, lng);
-        if (!state.myLocOverlay) {
-          const el = document.createElement('div');
-          el.className = 'my-loc-dot';
-          el.title = '현재 내 위치';
-          state.myLocOverlay = new kakao.maps.CustomOverlay({ position: pos, content: el, yAnchor: 0.5, zIndex: 25 });
-          state.myLocOverlay.setMap(state.map);
-        } else {
-          state.myLocOverlay.setPosition(pos);
-        }
-        if (!state.myLocCircle) {
-          state.myLocCircle = new kakao.maps.Circle({
-            center: pos, radius, strokeWeight: 1.5, strokeColor: '#ef4444', strokeOpacity: 0.7,
-            fillColor: '#ef4444', fillOpacity: 0.14, map: state.map,
-          });
-        } else {
-          state.myLocCircle.setPosition(pos);
-          state.myLocCircle.setRadius(radius);
-        }
-        if (panTo) state.map.panTo(pos);
-        return;
-      }
-
-      if (typeof L !== 'undefined' && state.markersLayer) {
-        if (!state.myLocMarker) {
-          const icon = L.divIcon({ className: '', html: '<div class="my-loc-dot"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
-          state.myLocMarker = L.marker([lat, lng], { icon, zIndexOffset: 800 }).addTo(state.map);
-          state.myLocMarker.bindPopup('현재 내 위치');
-        } else {
-          state.myLocMarker.setLatLng([lat, lng]);
-        }
-        if (!state.myLocCircle) {
-          state.myLocCircle = L.circle([lat, lng], { radius, color: '#ef4444', weight: 1.5, fillColor: '#ef4444', fillOpacity: 0.14 }).addTo(state.map);
-        } else {
-          state.myLocCircle.setLatLng([lat, lng]).setRadius(radius);
-        }
-        if (panTo) state.map.setView([lat, lng], Math.max(state.map.getZoom(), 16), { animate: true });
-      }
-    }
-
-    function toggleMyLocationTracking() {
-      if (!navigator.geolocation) {
-        showToast('위치 권한을 지원하지 않는 브라우저입니다.', 'error');
-        return;
-      }
-      if (state.myLocTracking) {
-        if (state.myLocWatchId != null) navigator.geolocation.clearWatch(state.myLocWatchId);
-        state.myLocWatchId = null;
-        state.myLocTracking = false;
-        updateMyLocButtonUI();
-        showToast('내 위치 추적을 중지했습니다.');
-        return;
-      }
-
-      state.myLocTracking = true;
-      updateMyLocButtonUI();
-      showToast('실시간 내 위치 추적을 시작합니다.', 'success');
-
-      state.myLocWatchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          state.lastMyLoc = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracy: pos.coords.accuracy,
-          };
-          renderMyLocation(true);
-        },
-        () => {
-          showToast('현재 위치를 가져올 수 없습니다.', 'error');
-          state.myLocTracking = false;
-          updateMyLocButtonUI();
-        },
-        { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
-      );
     }
 
     function renderMap(fit = true) {
-      if (!state.map) return;
-      const items = getItems();
-
-      if (state.provider === 'kakao' && window.kakao && window.kakao.maps) {
-        state.kakaoMarkers.forEach((m) => m.setMap(null));
-        state.kakaoMarkers = [];
-        if (state.kakaoPolyline) { state.kakaoPolyline.setMap(null); state.kakaoPolyline = null; }
-        state.markerMap = {};
-
-        const path = [];
-        items.forEach((item, idx) => {
-          if (item.lat == null || item.lng == null) return;
-          const num = idx + 1;
-          const pos = new kakao.maps.LatLng(item.lat, item.lng);
-          const el = document.createElement('div');
-          el.className = `num-pin ${item.done ? 'done' : ''}`;
-          el.textContent = String(num);
-          const overlay = new kakao.maps.CustomOverlay({ position: pos, content: el, yAnchor: 0.5, zIndex: 15 });
-          overlay.setMap(state.map);
-          el.addEventListener('click', () => {
-            if (state.kakaoInfoWindow) {
-              state.kakaoInfoWindow.setContent(`<div style="padding:6px 8px;font-size:12px;font-weight:700;">${num}. ${escapeHtml(item.address)}</div>`);
-              state.kakaoInfoWindow.open(state.map, new kakao.maps.Marker({ position: pos }));
-            }
-          });
-          state.kakaoMarkers.push(overlay);
-          state.markerMap[item.id] = { lat: item.lat, lng: item.lng, num, address: item.address };
-          path.push(pos);
-        });
-
-        if (state.showLine && path.length >= 2) {
-          state.kakaoPolyline = new kakao.maps.Polyline({ path, strokeWeight: 3, strokeColor: '#2563eb', strokeOpacity: 0.85, strokeStyle: 'shortdash' });
-          state.kakaoPolyline.setMap(state.map);
-        }
-        if (fit && path.length > 0) {
-          const bounds = new kakao.maps.LatLngBounds();
-          path.forEach((p) => bounds.extend(p));
-          state.map.setBounds(bounds);
-        }
-        return;
-      }
-
-      if (!state.markersLayer) return;
+      if (!state.map || !state.markersLayer) return;
       state.markersLayer.clearLayers();
-      if (state.routeLine) { state.map.removeLayer(state.routeLine); state.routeLine = null; }
+      if (state.routeLine) {
+        state.map.removeLayer(state.routeLine);
+        state.routeLine = null;
+      }
       state.markerMap = {};
 
+      const items = getItems();
       const coords = [];
       items.forEach((item, idx) => {
         if (item.lat == null || item.lng == null) return;
         const num = idx + 1;
-        const icon = L.divIcon({ className: '', html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+        const icon = L.divIcon({
+          className: '',
+          html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
         const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
         marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
         state.markerMap[item.id] = marker;
@@ -702,7 +470,7 @@
       }
       if (fit && coords.length > 0) {
         if (coords.length === 1) state.map.setView(coords[0], 16);
-        else state.map.fitBounds(coords, { padding: [30, 30], maxZoom: 16 });
+        else state.map.fitBounds(coords, { padding: [20, 20], maxZoom: 16 });
       }
     }
 
@@ -710,16 +478,17 @@
       const items = getItems();
       const doneCount = items.filter((i) => i.done).length;
       const pendingCount = items.length - doneCount;
+
       document.getElementById('datePicker').value = state.date;
       document.getElementById('statTotal').textContent = `총 ${items.length}건`;
       document.getElementById('statPending').textContent = `대기 ${pendingCount}`;
       document.getElementById('statDone').textContent = `완료 ${doneCount}`;
-      document.getElementById('listHeading').textContent = `${state.date} 저장 목록 (${items.length}건)`;
-      document.getElementById('navListLabel').textContent = `저장된 목록 (${items.length})`;
+      document.getElementById('listHeading').textContent = `${state.date} 목록 (${items.length}건)`;
+      document.getElementById('navListLabel').textContent = String(items.length);
 
       const container = document.getElementById('itemsContainer');
       if (!items.length) {
-        container.innerHTML = `<div class="bg-white rounded-2xl border border-dashed border-slate-300 py-8 text-center text-xs font-bold text-slate-400">저장된 주소가 없습니다.</div>`;
+        container.innerHTML = `<div class="bg-white rounded-xl border border-dashed border-slate-300 py-6 text-center text-xs font-bold text-slate-400">저장된 주소가 없습니다.</div>`;
       } else {
         container.innerHTML = items.map((item, idx) => {
           const num = idx + 1;
@@ -727,25 +496,27 @@
           const webUrl = `https://map.kakao.com/link/search/${enc}`;
           const appUrl = `kakaomap://search?q=${enc}`;
           const missing = item.lat == null || item.lng == null;
+
           return `
-            <div class="item-card bg-white rounded-xl p-2.5 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-1.5 transition" draggable="true" data-id="${escapeHtml(item.id)}" data-index="${idx}">
-              <div class="flex items-center gap-1.5 cursor-pointer" onclick="window.focusPin('${escapeHtml(item.id)}')">
-                <button type="button" class="drag-handle shrink-0 w-5 h-6 flex items-center justify-center text-slate-400 hover:text-slate-700 text-sm font-bold -ml-0.5" title="드래그하여 순서 변경" onclick="event.stopPropagation()">⋮⋮</button>
-                <span class="w-6 h-6 rounded-full shrink-0 flex items-center justify-center text-[11px] font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">${num}</span>
+            <div class="item-card bg-white rounded-xl p-2 border ${item.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} shadow-sm space-y-1.5" draggable="true" data-id="${item.id}" data-index="${idx}">
+              <div class="flex items-start gap-1.5 cursor-pointer" onclick="window.focusPin('${item.id}')">
+                <button type="button" class="drag-handle shrink-0 w-5 h-6 flex items-center justify-center text-slate-400 text-xs font-bold" onclick="event.stopPropagation()">⋮⋮</button>
+                <span class="w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-extrabold text-white ${missing ? 'bg-red-500' : item.done ? 'bg-emerald-500' : 'bg-blue-600'}">${num}</span>
                 <div class="flex-1 min-w-0">
-                  <p class="text-xs font-bold leading-tight ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
-                  ${missing ? `<span class="inline-block mt-0.5 text-[9px] font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">좌표 미확인</span>` : ''}
+                  <p class="text-xs font-extrabold leading-tight ${item.done ? 'line-through text-slate-400' : 'text-slate-900'} break-keep">${escapeHtml(item.address)}</p>
+                  ${missing ? `<span class="inline-block mt-0.5 text-[9px] font-bold text-red-600 bg-red-50 px-1 rounded">좌표 미확인</span>` : ''}
                 </div>
-                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${escapeHtml(item.id)}')" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">${item.done ? '완료' : '대기'}</button>
+                <button type="button" onclick="event.stopPropagation(); window.toggleDone('${item.id}')" class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${item.done ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-50 text-blue-600'}">${item.done ? '완료' : '대기'}</button>
               </div>
               <div class="grid grid-cols-5 gap-1">
-                <button type="button" onclick="window.copyOne('${escapeHtml(item.id)}')" class="py-1.5 rounded-lg bg-slate-100 text-slate-800 text-[10px] font-extrabold">복사</button>
-                <button type="button" onclick="window.openEditModal('${escapeHtml(item.id)}')" class="py-1.5 rounded-lg bg-amber-100 text-amber-900 text-[10px] font-extrabold">수정</button>
-                <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-1.5 rounded-lg bg-[#FEE500] text-[#191919] text-[10px] font-extrabold text-center">카카오 웹</a>
-                <a href="${appUrl}" class="py-1.5 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold text-center">카카오 앱</a>
-                <button type="button" onclick="window.deleteOne('${escapeHtml(item.id)}')" class="py-1.5 rounded-lg bg-red-50 text-red-600 text-[10px] font-extrabold">삭제</button>
+                <button type="button" onclick="window.copyOne('${item.id}')" class="py-1 rounded bg-slate-100 text-slate-800 text-[10px] font-extrabold">복사</button>
+                <button type="button" onclick="window.openEditModal('${item.id}')" class="py-1 rounded bg-amber-50 text-amber-700 text-[10px] font-extrabold">수정</button>
+                <a href="${webUrl}" target="_blank" rel="noopener noreferrer" class="py-1 rounded bg-[#FEE500] text-[#191919] text-[10px] font-extrabold text-center">웹</a>
+                <a href="${appUrl}" class="py-1 rounded bg-blue-600 text-white text-[10px] font-extrabold text-center">앱</a>
+                <button type="button" onclick="window.deleteOne('${item.id}')" class="py-1 rounded bg-red-50 text-red-600 text-[10px] font-extrabold">삭제</button>
               </div>
-            </div>`;
+            </div>
+          `;
         }).join('');
         attachDragAndDrop(container);
       }
@@ -767,24 +538,38 @@
       let dragSrcIndex = null;
       const cards = Array.from(container.querySelectorAll('.item-card'));
       cards.forEach((card) => {
-        card.addEventListener('dragstart', (e) => { dragSrcIndex = Number(card.dataset.index); card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
-        card.addEventListener('dragover', (e) => { e.preventDefault(); cards.forEach((c) => c.classList.remove('drag-over')); if (Number(card.dataset.index) !== dragSrcIndex) card.classList.add('drag-over'); });
+        card.addEventListener('dragstart', (e) => {
+          dragSrcIndex = Number(card.dataset.index);
+          card.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        card.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          cards.forEach((c) => c.classList.remove('drag-over'));
+          if (Number(card.dataset.index) !== dragSrcIndex) card.classList.add('drag-over');
+        });
         card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
-        card.addEventListener('drop', (e) => { e.preventDefault(); const targetIdx = Number(card.dataset.index); card.classList.remove('drag-over'); if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) moveItemOrder(dragSrcIndex, targetIdx); });
-        card.addEventListener('dragend', () => { cards.forEach((c) => c.classList.remove('dragging', 'drag-over')); dragSrcIndex = null; });
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const targetIdx = Number(card.dataset.index);
+          card.classList.remove('drag-over');
+          if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) moveItemOrder(dragSrcIndex, targetIdx);
+        });
+        card.addEventListener('dragend', () => {
+          cards.forEach((c) => c.classList.remove('dragging', 'drag-over'));
+          dragSrcIndex = null;
+        });
 
-        // 모바일 터치 순서 변경 복구 (⋮⋮ 핸들 기준)
         const handle = card.querySelector('.drag-handle');
         if (!handle) return;
         let touchSrcIdx = null;
         let touchTargetIdx = null;
 
-        handle.addEventListener('touchstart', (e) => {
-          e.stopPropagation();
+        handle.addEventListener('touchstart', () => {
           touchSrcIdx = Number(card.dataset.index);
           touchTargetIdx = touchSrcIdx;
           card.classList.add('dragging');
-        }, { passive: false });
+        }, { passive: true });
 
         handle.addEventListener('touchmove', (e) => {
           if (touchSrcIdx === null) return;
@@ -799,66 +584,70 @@
           }
         }, { passive: false });
 
-        const finishTouchDrag = () => {
+        handle.addEventListener('touchend', () => {
           cards.forEach((c) => c.classList.remove('dragging', 'drag-over'));
           if (touchSrcIdx !== null && touchTargetIdx !== null && touchSrcIdx !== touchTargetIdx) {
             moveItemOrder(touchSrcIdx, touchTargetIdx);
           }
           touchSrcIdx = null;
           touchTargetIdx = null;
-        };
-
-        handle.addEventListener('touchend', finishTouchDrag);
-        handle.addEventListener('touchcancel', finishTouchDrag);
+        });
       });
     }
 
-    window.openEditModal = (id) => {
+    window.toggleDone = (id) => {
       const it = getItems().find((x) => x.id === id);
       if (!it) return;
-      state.editingItemId = id;
-      const modal = document.getElementById('editAddrModal');
-      const input = document.getElementById('editAddrInput');
-      input.value = it.address || '';
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-      setTimeout(() => { input.focus(); input.select(); }, 50);
+      it.done = !it.done;
+      saveData();
+      renderAll(false);
     };
-
-    window.toggleDone = (id) => { const it = getItems().find((x) => x.id === id); if (!it) return; it.done = !it.done; saveData(); renderAll(false); };
     window.deleteOne = (id) => {
       state.folders[state.date] = getItems().filter((x) => x.id !== id);
       if (!state.folders[state.date].length) delete state.folders[state.date];
-      saveData(); renderAll(true); showToast('삭제되었습니다.');
+      saveData();
+      renderAll(true);
+      showToast('삭제되었습니다.');
     };
-    window.copyOne = (id) => { const it = getItems().find((x) => x.id === id); if (it) copyText(it.address); };
+    window.copyOne = (id) => {
+      const it = getItems().find((x) => x.id === id);
+      if (it) copyText(it.address);
+    };
     window.focusPin = (id) => {
       const it = getItems().find((x) => x.id === id);
-      if (!it || it.lat == null || it.lng == null) return showToast('좌표가 없습니다.', 'error');
-      if (state.provider === 'kakao' && window.kakao && window.kakao.maps) {
-        const pos = new kakao.maps.LatLng(it.lat, it.lng);
-        state.map.panTo(pos);
-        if (state.kakaoInfoWindow) {
-          state.kakaoInfoWindow.setContent(`<div style="padding:6px 8px;font-size:12px;font-weight:700;">${escapeHtml(it.address)}</div>`);
-          state.kakaoInfoWindow.open(state.map, new kakao.maps.Marker({ position: pos }));
-        }
-      } else if (state.markerMap[id]) {
+      if (it && it.lat != null && state.map && state.markerMap[id]) {
         state.map.setView([it.lat, it.lng], 16, { animate: true });
         state.markerMap[id].openPopup();
+      } else {
+        showToast('좌표가 없습니다. [미좌표 갱신]을 눌러주세요.', 'error');
       }
+    };
+    window.openEditModal = (id) => {
+      const it = getItems().find((x) => x.id === id);
+      if (!it) return;
+      state.editingId = id;
+      const modal = document.getElementById('editModal');
+      document.getElementById('editAddrInput').value = it.address;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
     };
 
     async function refreshMissingCoords() {
       const items = getItems();
       const targets = items.filter((i) => i.lat == null || i.lng == null);
-      if (!targets.length) return showToast('모든 항목의 좌표가 이미 있습니다.');
+      if (!targets.length) return showToast('모든 항목의 좌표가 있습니다.');
       let ok = 0;
       for (const item of targets) {
         const coords = await geocodeWithKakao(item.address);
-        if (coords) { item.lat = coords.lat; item.lng = coords.lng; ok++; }
+        if (coords) {
+          item.lat = coords.lat;
+          item.lng = coords.lng;
+          ok++;
+        }
       }
-      saveData(); renderAll(true);
-      showToast(ok > 0 ? `${ok}건 좌표 갱신 완료!` : '좌표를 찾지 못했습니다.', ok > 0 ? 'success' : 'error');
+      saveData();
+      renderAll(true);
+      showToast(`${ok}건 좌표 갱신 완료`, ok > 0 ? 'success' : 'error');
     }
 
     function switchTab(tab) {
@@ -866,37 +655,58 @@
       document.getElementById('tabUploadPanel').classList.toggle('hidden', !isUpload);
       document.getElementById('tabListPanel').classList.toggle('hidden', isUpload);
       document.getElementById('navUpload').className = isUpload
-        ? 'py-2.5 flex flex-col items-center gap-0.5 text-xs font-extrabold text-blue-600 border-t-2 border-blue-600'
-        : 'py-2.5 flex flex-col items-center gap-0.5 text-xs font-bold text-slate-500';
+        ? 'flex items-center justify-center text-base text-blue-600 border-t-2 border-blue-600'
+        : 'flex items-center justify-center text-base text-slate-500';
       document.getElementById('navList').className = !isUpload
-        ? 'py-2.5 flex flex-col items-center gap-0.5 text-xs font-extrabold text-blue-600 border-t-2 border-blue-600'
-        : 'py-2.5 flex flex-col items-center gap-0.5 text-xs font-bold text-slate-500';
+        ? 'flex items-center justify-center gap-1 text-base font-extrabold text-blue-600 border-t-2 border-blue-600'
+        : 'flex items-center justify-center gap-1 text-base text-slate-500';
     }
 
-    document.addEventListener('DOMContentLoaded', async () => {
-      const pref = loadMapPref();
-      state.provider = pref.provider;
-      state.kakaoJsKey = pref.kakaoJsKey;
-
+    document.addEventListener('DOMContentLoaded', () => {
       loadData();
-      await initMap(true);
+      initMap();
       renderAll(true);
 
-      document.getElementById('datePicker').addEventListener('change', (e) => { if (!e.target.value) return; state.date = e.target.value; renderAll(true); });
+      if (getItems().some((i) => i.lat == null)) {
+        refreshMissingCoords();
+      }
+
+      document.getElementById('datePicker').addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        state.date = e.target.value;
+        renderAll(true);
+      });
+
       document.getElementById('navUpload').addEventListener('click', () => switchTab('upload'));
       document.getElementById('navList').addEventListener('click', () => switchTab('list'));
-      document.getElementById('btnMyLoc').addEventListener('click', toggleMyLocationTracking);
-      document.getElementById('btnToggleLine').addEventListener('click', (e) => { state.showLine = !state.showLine; e.target.textContent = `동선 선: ${state.showLine ? 'ON' : 'OFF'}`; renderMap(false); });
+
+      document.getElementById('btnToggleLine').addEventListener('click', (e) => {
+        state.showLine = !state.showLine;
+        e.target.textContent = `동선: ${state.showLine ? 'ON' : 'OFF'}`;
+        renderMap(false);
+      });
       document.getElementById('btnFitAll').addEventListener('click', () => renderMap(true));
       document.getElementById('btnFullMap').addEventListener('click', (e) => {
         state.fullMap = !state.fullMap;
         const sec = document.getElementById('mapSection');
-        sec.className = state.fullMap ? 'relative w-full h-[78vh] shrink-0 bg-slate-200 border-b border-slate-300' : 'relative w-full h-[36vh] min-h-[220px] shrink-0 bg-slate-200 border-b border-slate-300';
+        if (sec) {
+          sec.className = state.fullMap
+            ? 'relative w-full h-[78vh] shrink-0 bg-slate-200 border-b border-slate-300'
+            : 'relative w-full h-[15vh] min-h-[90px] shrink-0 bg-slate-200 border-b border-slate-300';
+        }
         e.target.textContent = state.fullMap ? '축소' : '전체화면';
         setTimeout(() => {
-          if (state.provider === 'kakao' && state.map && state.map.relayout) state.map.relayout();
-          else if (state.map && state.map.invalidateSize) state.map.invalidateSize();
+          try {
+            if (state.map && typeof state.map.invalidateSize === 'function') state.map.invalidateSize();
+          } catch (err) {}
         }, 150);
+      });
+      document.getElementById('btnMyLoc').addEventListener('click', () => {
+        if (!navigator.geolocation || !state.map) return showToast('위치 권한을 지원하지 않습니다.', 'error');
+        navigator.geolocation.getCurrentPosition(
+          (pos) => state.map.setView([pos.coords.latitude, pos.coords.longitude], 16, { animate: true }),
+          () => showToast('현재 위치를 가져올 수 없습니다.', 'error')
+        );
       });
 
       document.getElementById('btnRegeocodeAll').addEventListener('click', refreshMissingCoords);
@@ -906,14 +716,45 @@
         copyText(items.map((it, i) => `${i + 1}. ${it.address}`).join('\n'));
       });
 
+      const editModal = document.getElementById('editModal');
+      const closeEdit = () => {
+        state.editingId = null;
+        editModal.classList.add('hidden');
+        editModal.classList.remove('flex');
+      };
+      document.getElementById('btnCloseEditModal').addEventListener('click', closeEdit);
+      document.getElementById('btnCancelEdit').addEventListener('click', closeEdit);
+      document.getElementById('btnSaveEdit').addEventListener('click', async () => {
+        const val = document.getElementById('editAddrInput').value.trim();
+        const it = getItems().find((x) => x.id === state.editingId);
+        if (!it || !val) return;
+        it.address = val;
+        const coords = await geocodeWithKakao(val);
+        it.lat = coords ? coords.lat : null;
+        it.lng = coords ? coords.lng : null;
+        saveData();
+        renderAll(true);
+        closeEdit();
+        showToast('주소가 수정되었습니다.', 'success');
+      });
+
       document.getElementById('btnAddManual').addEventListener('click', async () => {
         const input = document.getElementById('manualAddrInput');
         const addr = input.value.trim();
         if (!addr) return showToast('주소를 입력해 주세요.', 'error');
         const coords = await geocodeWithKakao(addr);
         if (!state.folders[state.date]) state.folders[state.date] = [];
-        state.folders[state.date].push({ id: String(Date.now()), address: addr, done: false, lat: coords ? coords.lat : null, lng: coords ? coords.lng : null });
-        saveData(); input.value = ''; switchTab('list'); renderAll(true);
+        state.folders[state.date].push({
+          id: String(Date.now()),
+          address: addr,
+          done: false,
+          lat: coords ? coords.lat : null,
+          lng: coords ? coords.lng : null,
+        });
+        saveData();
+        input.value = '';
+        switchTab('list');
+        renderAll(true);
       });
 
       document.getElementById('batchFileInput').addEventListener('change', async (e) => {
@@ -921,145 +762,98 @@
         if (!files.length || typeof Tesseract === 'undefined') return;
         const pEl = document.getElementById('ocrProgressText');
         if (!state.folders[state.date]) state.folders[state.date] = [];
-        pEl.textContent = 'OCR 준비 중...';
+        pEl.textContent = 'OCR 엔진 초기화 중...';
         let worker = null;
         try {
           worker = await Tesseract.createWorker('kor');
-          await worker.setParameters({ tessedit_pageseg_mode: '3' });
           for (let i = 0; i < files.length; i++) {
-            pEl.textContent = `${i + 1} / ${files.length}장 주소 인식 중...`;
-            try {
-              const inputImg = await preprocessImageForOCR(files[i]);
-              const res = await worker.recognize(inputImg);
-              const rawText = res.data.text || '';
-              const extracted = extractReceiverAddress(rawText);
-              const addr = extracted || `[확인필요] ${files[i].name}`;
-              const isPobOnly = /사서함/.test(addr);
-              const coords = (extracted && !isPobOnly) ? await geocodeWithKakao(extracted) : null;
-              state.folders[state.date].push({ id: String(Date.now() + i), address: addr, done: false, lat: coords ? coords.lat : null, lng: coords ? coords.lng : null });
-            } catch (err) {
-              state.folders[state.date].push({ id: String(Date.now() + i), address: `[확인필요] ${files[i].name}`, done: false, lat: null, lng: null });
-            }
+            pEl.textContent = `${i + 1} / ${files.length}장 인식 중...`;
+            const canvas = await preprocessImageForOCR(files[i]);
+            const res = await worker.recognize(canvas);
+            const addr = extractReceiverAddress(res.data.text || '') || `[확인필요] ${files[i].name}`;
+            const coords = addr.startsWith('[확인필요]') ? null : await geocodeWithKakao(addr);
+            state.folders[state.date].push({
+              id: String(Date.now() + i),
+              address: addr,
+              done: false,
+              lat: coords ? coords.lat : null,
+              lng: coords ? coords.lng : null,
+            });
           }
         } finally {
           if (worker) await worker.terminate();
         }
         pEl.textContent = '완료!';
-        saveData(); switchTab('list'); renderAll(true); e.target.value = '';
+        saveData();
+        switchTab('list');
+        renderAll(true);
+        e.target.value = '';
       });
 
       document.getElementById('btnExportJson').addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(state.folders, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pinboard-${state.date}.json`; a.click();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `pinboard-${state.date}.json`;
+        a.click();
       });
       document.getElementById('importJsonInput').addEventListener('change', (e) => {
-        const file = e.target.files[0]; if (!file) return;
+        const file = e.target.files[0];
+        if (!file) return;
         const reader = new FileReader();
         reader.onload = (ev) => {
           try {
             state.folders = JSON.parse(ev.target.result);
-            saveData(); renderAll(true); showToast('복원 완료!', 'success');
-          } catch (err) { showToast('잘못된 JSON 파일입니다.', 'error'); }
+            saveData();
+            renderAll(true);
+            showToast('복원 완료!', 'success');
+          } catch (err) {
+            showToast('JSON 형식 오류', 'error');
+          }
         };
-        reader.readAsText(file); e.target.value = '';
+        reader.readAsText(file);
+        e.target.value = '';
       });
 
       const clearModal = document.getElementById('clearModal');
       document.getElementById('btnClearFolder').addEventListener('click', () => {
         if (!getItems().length) return showToast('비울 항목이 없습니다.', 'error');
-        document.getElementById('clearModalDesc').textContent = `${state.date}의 모든 주소를 삭제합니다.`;
-        clearModal.classList.remove('hidden'); clearModal.classList.add('flex');
+        document.getElementById('clearModalDesc').textContent = `${state.date}의 주소를 모두 삭제합니다.`;
+        clearModal.classList.remove('hidden');
+        clearModal.classList.add('flex');
       });
-      document.getElementById('btnClearCancel').addEventListener('click', () => { clearModal.classList.add('hidden'); clearModal.classList.remove('flex'); });
-      document.getElementById('btnClearConfirm').addEventListener('click', () => { delete state.folders[state.date]; saveData(); renderAll(true); clearModal.classList.add('hidden'); clearModal.classList.remove('flex'); });
-
-      const editModal = document.getElementById('editAddrModal');
-      const editInput = document.getElementById('editAddrInput');
-      const closeEditModal = () => {
-        state.editingItemId = null;
-        editModal.classList.add('hidden');
-        editModal.classList.remove('flex');
-      };
-      document.getElementById('btnCloseEditModal').addEventListener('click', closeEditModal);
-      document.getElementById('btnCancelEditModal').addEventListener('click', closeEditModal);
-      document.getElementById('btnSaveEditModal').addEventListener('click', async () => {
-        const id = state.editingItemId;
-        const nextAddr = editInput.value.trim();
-        if (!id) return closeEditModal();
-        if (!nextAddr) return showToast('주소를 입력해 주세요.', 'error');
-        const it = getItems().find((x) => x.id === id);
-        if (!it) return closeEditModal();
-
-        it.address = nextAddr;
+      document.getElementById('btnClearCancel').addEventListener('click', () => {
+        clearModal.classList.add('hidden');
+        clearModal.classList.remove('flex');
+      });
+      document.getElementById('btnClearConfirm').addEventListener('click', () => {
+        delete state.folders[state.date];
         saveData();
-        renderAll(false);
-        closeEditModal();
-
-        const coords = await geocodeWithKakao(nextAddr);
-        if (coords) {
-          it.lat = coords.lat;
-          it.lng = coords.lng;
-          saveData();
-          renderAll(false);
-          showToast('주소 수정 및 좌표 갱신 완료!', 'success');
-        } else {
-          showToast('주소는 수정됐지만 좌표를 찾지 못했습니다.', 'error');
-        }
+        renderAll(true);
+        clearModal.classList.add('hidden');
+        clearModal.classList.remove('flex');
       });
 
-      const mapModal = document.getElementById('mapSettingsModal');
-      let draftProvider = state.provider;
-      const syncMapModalUI = () => {
-        const osmBtn = document.getElementById('optProviderOsm');
-        const kakaoBtn = document.getElementById('optProviderKakao');
-        osmBtn.className = draftProvider === 'osm' ? 'py-2.5 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-700 text-xs font-extrabold' : 'py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-extrabold';
-        kakaoBtn.className = draftProvider === 'kakao' ? 'py-2.5 rounded-xl border-2 border-amber-500 bg-amber-50 text-slate-900 text-xs font-extrabold' : 'py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-extrabold';
-      };
-      const closeMapModal = () => { mapModal.classList.add('hidden'); mapModal.classList.remove('flex'); };
-
-      document.getElementById('btnMapSettings').addEventListener('click', () => {
-        draftProvider = state.provider;
-        document.getElementById('kakaoJsKeyInput').value = state.kakaoJsKey;
-        const diagBox = document.getElementById('kakaoDiagBox');
-        if (state.lastKakaoDiag) {
-          diagBox.textContent = `origin: ${location.origin}\nstatus: ${state.lastKakaoDiag}`;
-          diagBox.classList.remove('hidden');
-        } else {
-          diagBox.classList.add('hidden');
-        }
-        syncMapModalUI();
-        mapModal.classList.remove('hidden'); mapModal.classList.add('flex');
+      const apiModal = document.getElementById('apiModal');
+      const apiKeyInput = document.getElementById('apiKeyInput');
+      const closeApi = () => { apiModal.classList.add('hidden'); apiModal.classList.remove('flex'); };
+      document.getElementById('btnApiSettings').addEventListener('click', () => {
+        apiKeyInput.value = getKakaoKey();
+        apiModal.classList.remove('hidden');
+        apiModal.classList.add('flex');
       });
-      document.getElementById('btnTestKakaoSdk').addEventListener('click', async () => {
-        const jsKey = document.getElementById('kakaoJsKeyInput').value.trim();
-        const diagBox = document.getElementById('kakaoDiagBox');
-        diagBox.classList.remove('hidden');
-        diagBox.textContent = `origin: ${location.origin}\nstatus: 테스트 중...`;
-        try {
-          await loadKakaoSdk(jsKey);
-          diagBox.textContent = `origin: ${location.origin}\nstatus: ${state.lastKakaoDiag}`;
-          showToast('카카오 SDK 진단 성공!', 'success');
-        } catch (err) {
-          diagBox.textContent = `origin: ${location.origin}\nerror: ${err.message}\nstatus: ${state.lastKakaoDiag}`;
-          showToast(err.message || 'SDK 진단 실패', 'error');
-        }
+      document.getElementById('btnCloseApiModal').addEventListener('click', closeApi);
+      document.getElementById('btnResetApiKey').addEventListener('click', () => {
+        localStorage.removeItem(KAKAO_KEY_STORAGE);
+        apiKeyInput.value = DEFAULT_KAKAO_KEY;
+        closeApi();
       });
-      document.getElementById('optProviderOsm').addEventListener('click', () => { draftProvider = 'osm'; syncMapModalUI(); });
-      document.getElementById('optProviderKakao').addEventListener('click', () => { draftProvider = 'kakao'; syncMapModalUI(); });
-      document.getElementById('btnCloseMapModal').addEventListener('click', closeMapModal);
-      document.getElementById('btnCancelMapSettings').addEventListener('click', closeMapModal);
-      document.getElementById('btnSaveMapSettings').addEventListener('click', async () => {
-        const jsKey = document.getElementById('kakaoJsKeyInput').value.trim();
-        if (draftProvider === 'kakao' && !jsKey) {
-          showToast('카카오맵을 쓰려면 JavaScript 키를 입력해 주세요.', 'error');
-          return;
-        }
-        state.provider = draftProvider;
-        state.kakaoJsKey = jsKey;
-        saveMapPref({ provider: state.provider, kakaoJsKey: state.kakaoJsKey });
-        closeMapModal();
-        await initMap(true);
-        showToast(state.provider === 'kakao' ? '카카오맵으로 전환했습니다.' : 'OSM으로 전환했습니다.', 'success');
+      document.getElementById('btnSaveApiKey').addEventListener('click', () => {
+        const val = apiKeyInput.value.trim();
+        if (!val) return showToast('API 키를 입력해 주세요.', 'error');
+        localStorage.setItem(KAKAO_KEY_STORAGE, val);
+        showToast('저장되었습니다.', 'success');
+        closeApi();
       });
     });
   </script>
