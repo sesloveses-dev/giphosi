@@ -1,9 +1,10 @@
+```html
 <!DOCTYPE html>
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>주소 스캐너 · 일괄 핀보드 v13</title>
+  <title>주소 스캐너 · 일괄 핀보드</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -66,7 +67,7 @@
   <div class="w-full max-w-md h-[100dvh] bg-slate-50 flex flex-col overflow-hidden shadow-2xl relative">
     <header class="bg-blue-600 text-white px-3.5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-30 shadow">
       <div class="flex items-center gap-1.5 min-w-0">
-        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/27 20:16</span>
+        <span id="buildTimeBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-300/50 text-[10px] font-mono font-bold text-amber-200">12/28 14:58</span>
         <span id="mapProviderBadge" class="shrink-0 px-1.5 py-0.5 rounded bg-white/15 border border-white/30 text-[10px] font-extrabold">OSM</span>
         <h1 class="text-sm font-extrabold tracking-tight truncate">주소 스캐너</h1>
       </div>
@@ -86,6 +87,7 @@
         <span id="statTotal" class="text-slate-800">총 0건</span>
         <span class="text-slate-300">|</span>
         <span id="statPending" class="text-blue-600">대기 0</span>
+        <span class="text-slate-300">|</span>
         <span id="statDone" class="text-emerald-600">완료 0</span>
       </div>
       <div class="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1.5">
@@ -179,11 +181,126 @@
     const MAP_PREF_KEY = 'pinboard_map_pref_v1';
     const GEOCODE_ENDPOINT = 'https://giphosi-api.sesloveses.workers.dev/geocode';
     const JINHAE_CENTER = [35.1497, 128.6596];
-    const APP_VERSION = '12/27 20:16';
+    const APP_VERSION = '12/28 14:58';
 
     function getTodayStr() {
       const d = new Date();
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function extractReceiverAddress(raw) {
+      if (!raw) return '';
+
+      const cutAtAddressEnd = (text) => {
+        if (!text) return '';
+        const stopPatterns = [
+          /\b(?:T|M|TEL|HP)\s*[:：]/i,
+          /(?:0\d{1,2}|050\d)[-\s)]*\d{2,4}[-\s*]*\d{0,4}/,
+          /\*{2,}/,
+          /등기번호|운송장번호|바코드|접수국|신청\s*및\s*배달안내|1588-\d+|주문인|고객\s*주문처|계약요금/,
+          /(?:귀하|수령인|받는\s*분|보내는\s*분|보낸\s*분|님)(?=\s|$)/,
+          /\b\d{5}\b/,
+          /\s*\([^)]*(?:귀하|연락처|임시)[^)]*\)/,
+          /[|{}]/,
+        ];
+        let cutIdx = text.length;
+        for (const re of stopPatterns) {
+          const m = text.match(re);
+          if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) {
+            cutIdx = m.index;
+          }
+        }
+        let trimmed = text.slice(0, cutIdx).trim();
+
+        const pobEnd = trimmed.match(/^(.*?\b사서함\s*\d+(?:-\d+)*(?:\s*호)?)/);
+        if (pobEnd) return pobEnd[1].replace(/[,·/|\s]+$/g, '').trim();
+
+        // 우선순위 1: 호수(예: 104호, 307호, B101호)가 있으면 해당 '호'까지만 남기고 종료
+        const hoMatch = trimmed.match(/^(.*?\d+(?:-\d+)?\s*호)(?=\s|$|[,·/|\()])/);
+        if (hoMatch) {
+          return hoMatch[1].replace(/[,·/|\s]+$/g, '').trim();
+        }
+
+        // 우선순위 2: 호수가 없고 층(예: 3층, 지하1층)이 있으면 해당 '층'까지만 남기고 종료
+        const floorMatch = trimmed.match(/^(.*?(?:지하\s*)?\d+\s*층)(?=\s|$|[,·/|\()])/);
+        if (floorMatch) {
+          return floorMatch[1].replace(/[,·/|\s]+$/g, '').trim();
+        }
+
+        return trimmed.replace(/[,·/|\s]+$/g, '').trim();
+      };
+
+      const lines = raw
+        .replace(/\r/g, '\n')
+        .split('\n')
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
+      const cleanNoise = (s) => s
+        .replace(/(?:0\d{1,2}|050\d)[-\s)]?\d{3,4}[-\s*]*\d{0,4}/g, ' ')
+        .replace(/\b\d{5}\b/g, ' ')
+        .replace(/등기번호[:\s]*[\d-]+/g, ' ')
+        .replace(/(보내는\s*분|보낸\s*분|발신인|받는\s*분|수취인|신청\s*및\s*배달안내|1588-\d+|귀하)/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const fullClean = cleanNoise(lines.join(' '))
+        .replace(/([0-9]+)\s*[<>{}\[\]]\s*([0-9]+)/g, '$1-$2')
+        .replace(/[.·,;:、"'`~^|]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      const directPob = fullClean.match(/사서함\s*(\d+(?:-\d+)*(?:\s*호)?)/);
+      if (directPob) return `사서함 ${directPob[1].trim()}`;
+
+      const sidoPattern = /(?:경상남도|경남|부산광역시|부산|서울특별시|서울|대구광역시|대구|인천광역시|인천|광주광역시|광주|대전광역시|대전|울산광역시|울산|세종특별자치시|세종|경기도|경기|강원특별자치도|강원도|강원|충청북도|충북|충청남도|충남|전북특별자치도|전라북도|전북|전라남도|전남|경상북도|경북|제주특별자치도|제주)\s+[가-힣0-9]+(?:시|군|구)/g;
+      const sidoMatches = [...fullClean.matchAll(sidoPattern)];
+      const baseText = sidoMatches.length > 0
+        ? fullClean.slice(sidoMatches[sidoMatches.length - 1].index).trim()
+        : fullClean;
+
+      const stripRegionPrefix = (addr) => addr
+        .replace(/^(?:경상남도|경남)\s*/g, '')
+        .replace(/^창원시\s*/g, '')
+        .replace(/^진해구\s*/g, '')
+        .trim();
+
+      const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
+      if (hasBuilding) {
+        const bldgMatch = baseText.match(
+          /([가-힣0-9]+(?:동|읍|면|리)\s*(?:산\s*)?\d+(?:-\d+)?(?:\s+[가-힣A-Za-z0-9()]+)*?(?:아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)(?:\s*\d+\s*동)?(?:\s*(?:지하\s*)?\d+\s*층)?(?:\s*\d+\s*호)?)/
+        );
+        if (bldgMatch) return cutAtAddressEnd(bldgMatch[1].replace(/\s+/g, ' ').trim());
+      }
+
+      return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
+    }
+
+    // 200장 일괄 처리 안정화를 위해 색상 선/세로 라벨 크롭을 제거하고, 원본 컬러 그대로 적정 해상도만 맞춰 OCR에 전달
+    async function preprocessImageForOCR(file) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const maxW = 1600;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+
+          const fullCanvas = document.createElement('canvas');
+          fullCanvas.width = w;
+          fullCanvas.height = h;
+          const fctx = fullCanvas.getContext('2d');
+          fctx.drawImage(img, 0, 0, w, h);
+          resolve(fullCanvas);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(file);
+        };
+        img.src = url;
+      });
     }
 
     function loadMapPref() {
@@ -746,12 +863,21 @@
         let worker = null;
         try {
           worker = await Tesseract.createWorker('kor');
+          await worker.setParameters({ tessedit_pageseg_mode: '3' });
           for (let i = 0; i < files.length; i++) {
-            pEl.textContent = `${i + 1} / ${files.length}장 인식 중...`;
-            const res = await worker.recognize(files[i]);
-            const addr = (res.data.text || '').replace(/\s+/g, ' ').trim() || `[확인필요] ${files[i].name}`;
-            const coords = await geocodeWithKakao(addr);
-            state.folders[state.date].push({ id: String(Date.now() + i), address: addr, done: false, lat: coords ? coords.lat : null, lng: coords ? coords.lng : null });
+            pEl.textContent = `${i + 1} / ${files.length}장 주소 인식 중...`;
+            try {
+              const inputImg = await preprocessImageForOCR(files[i]);
+              const res = await worker.recognize(inputImg);
+              const rawText = res.data.text || '';
+              const extracted = extractReceiverAddress(rawText);
+              const addr = extracted || `[확인필요] ${files[i].name}`;
+              const isPobOnly = /사서함/.test(addr);
+              const coords = (extracted && !isPobOnly) ? await geocodeWithKakao(extracted) : null;
+              state.folders[state.date].push({ id: String(Date.now() + i), address: addr, done: false, lat: coords ? coords.lat : null, lng: coords ? coords.lng : null });
+            } catch (err) {
+              state.folders[state.date].push({ id: String(Date.now() + i), address: `[확인필요] ${files[i].name}`, done: false, lat: null, lng: null });
+            }
           }
         } finally {
           if (worker) await worker.terminate();
@@ -843,3 +969,4 @@
   </script>
 </body>
 </html>
+```
