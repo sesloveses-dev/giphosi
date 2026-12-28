@@ -258,12 +258,6 @@
         ? fullClean.slice(sidoMatches[sidoMatches.length - 1].index).trim()
         : fullClean;
 
-      const stripRegionPrefix = (addr) => addr
-        .replace(/^(?:경상남도|경남)\s*/g, '')
-        .replace(/^창원시\s*/g, '')
-        .replace(/^진해구\s*/g, '')
-        .trim();
-
       const hasBuilding = /(아파트|빌라|오피스텔|타워|맨션|하우스|주택|빌딩|상가|프라자|파크|시티|팰리스|자이|푸르지오|래미안|아이파크|힐스테이트|e편한세상|더샵|롯데캐슬|주공|연립)/.test(baseText);
       if (hasBuilding) {
         const bldgMatch = baseText.match(
@@ -272,7 +266,7 @@
         if (bldgMatch) return cutAtAddressEnd(bldgMatch[1].replace(/\s+/g, ' ').trim());
       }
 
-      return cutAtAddressEnd(stripRegionPrefix(baseText)).replace(/\s+/g, ' ').trim();
+      return cutAtAddressEnd(baseText).replace(/\s+/g, ' ').trim();
     }
 
     // 200장 일괄 처리 안정화를 위해 색상 선/세로 라벨 크롭을 제거하고, 원본 컬러 그대로 적정 해상도만 맞춰 OCR에 전달
