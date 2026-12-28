@@ -424,8 +424,28 @@
       const matches = [...fullClean.matchAll(sidoPattern)];
       const baseText = matches.length > 0 ? fullClean.slice(matches[matches.length - 1].index) : fullClean;
 
-      const unitMatch = baseText.match(/^(.*?\b\d+(?:-\d+)?\s*(?:호|층))/);
-      const cut = unitMatch ? unitMatch[1] : baseText;
+      const stopPatterns = [
+        /\b(?:T|M|TEL|HP)\s*[:：]/i,
+        /(?:0\d{1,2}|050\d)[-\s)]*\d{2,4}[-\s*]*\d{0,4}/,
+        /\*{2,}/,
+        /등기번호|운송장번호|바코드|접수국|신청\s*및\s*배달안내|1588-\d+|주문인|고객\s*주문처|계약요금/,
+        /(?:귀하|공병\s*\*?\s*귀하|수령인|받는\s*분|보내는\s*분|보낸\s*분|님)(?=\s|$)/,
+        /\b\d{5}\b/,
+        /\s*\([^)]*(?:호|층|귀하|연락처|임시)[^)]*\)/,
+      ];
+
+      let cutIdx = baseText.length;
+      for (const re of stopPatterns) {
+        const m = baseText.match(re);
+        if (m && typeof m.index === 'number' && m.index > 6 && m.index < cutIdx) {
+          cutIdx = m.index;
+        }
+      }
+
+      let cut = baseText.slice(0, cutIdx).trim();
+      const unitMatch = cut.match(/^(.*?\b\d+(?:-\d+)?\s*(?:호|층))/);
+      if (unitMatch) cut = unitMatch[1];
+
       return cut.replace(/[,·/|\s]+$/g, '').trim();
     }
 
@@ -766,19 +786,38 @@
         let worker = null;
         try {
           worker = await Tesseract.createWorker('kor');
+          await worker.setParameters({ tessedit_pageseg_mode: '3' });
           for (let i = 0; i < files.length; i++) {
             pEl.textContent = `${i + 1} / ${files.length}장 인식 중...`;
-            const canvas = await preprocessImageForOCR(files[i]);
-            const res = await worker.recognize(canvas);
-            const addr = extractReceiverAddress(res.data.text || '') || `[확인필요] ${files[i].name}`;
-            const coords = addr.startsWith('[확인필요]') ? null : await geocodeWithKakao(addr);
-            state.folders[state.date].push({
-              id: String(Date.now() + i),
-              address: addr,
-              done: false,
-              lat: coords ? coords.lat : null,
-              lng: coords ? coords.lng : null,
-            });
+            try {
+              const canvas = await preprocessImageForOCR(files[i]);
+              const res = await worker.recognize(canvas);
+              let addr = extractReceiverAddress(res.data.text || '');
+
+              if (!addr || addr.length < 8) {
+                const fallbackRes = await worker.recognize(files[i]);
+                const fallbackAddr = extractReceiverAddress(fallbackRes.data.text || '');
+                if (fallbackAddr.length > addr.length) addr = fallbackAddr;
+              }
+
+              const finalAddr = addr || `[확인필요] ${files[i].name}`;
+              const coords = finalAddr.startsWith('[확인필요]') ? null : await geocodeWithKakao(finalAddr);
+              state.folders[state.date].push({
+                id: String(Date.now() + i),
+                address: finalAddr,
+                done: false,
+                lat: coords ? coords.lat : null,
+                lng: coords ? coords.lng : null,
+              });
+            } catch (err) {
+              state.folders[state.date].push({
+                id: String(Date.now() + i),
+                address: `[확인필요] ${files[i].name}`,
+                done: false,
+                lat: null,
+                lng: null,
+              });
+            }
           }
         } finally {
           if (worker) await worker.terminate();
