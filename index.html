@@ -32,8 +32,9 @@
       background: #2563eb;
       border: 2px solid #fff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
     }
-    .num-pin.done { background: #10b981; }
+    .num-pin.done { background: #94a3b8; }
     .drag-handle {
       touch-action: none;
       cursor: grab;
@@ -543,19 +544,21 @@
         const bounds = new window.kakao.maps.LatLngBounds();
         const path = [];
         items.forEach((item, idx) => {
-          if (item.done || item.lat == null || item.lng == null) return;
+          if (item.lat == null || item.lng == null) return;
           const num = idx + 1;
           const pos = new window.kakao.maps.LatLng(item.lat, item.lng);
           const overlay = new window.kakao.maps.CustomOverlay({
             position: pos,
-            content: `<div class="num-pin">${num}</div>`,
+            content: `<div class="num-pin ${item.done ? 'done' : ''}" onclick="window.toggleDone('${item.id}')">${num}</div>`,
             yAnchor: 0.5,
           });
           overlay.setMap(state.map);
           state.kakaoMarkers.push(overlay);
           state.markerMap[item.id] = { pos, address: item.address, num };
-          bounds.extend(pos);
-          path.push(pos);
+          if (!item.done) {
+            bounds.extend(pos);
+            path.push(pos);
+          }
         });
 
         if (state.showLine && path.length >= 2) {
@@ -578,18 +581,18 @@
 
       const coords = [];
       items.forEach((item, idx) => {
-        if (item.done || item.lat == null || item.lng == null) return;
+        if (item.lat == null || item.lng == null) return;
         const num = idx + 1;
         const icon = L.divIcon({
           className: '',
-          html: `<div class="num-pin">${num}</div>`,
+          html: `<div class="num-pin ${item.done ? 'done' : ''}">${num}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13],
         });
         const marker = L.marker([item.lat, item.lng], { icon }).addTo(state.markersLayer);
-        marker.bindPopup(`<strong>${num}. ${escapeHtml(item.address)}</strong>`);
+        marker.on('click', () => window.toggleDone(item.id));
         state.markerMap[item.id] = marker;
-        coords.push([item.lat, item.lng]);
+        if (!item.done) coords.push([item.lat, item.lng]);
       });
 
       if (state.showLine && coords.length >= 2) {
